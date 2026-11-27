@@ -17,21 +17,142 @@ namespace NetPulse
         private const int PreferredMetric = 5;
         private const int FallbackMetric = 50;
         private const int MaxStableChecks = 3;
+        private const int MaxLogLines = 500;
 
+        private enum LogLevel { Info, Good, Warn, Switch, Error }
+
+        private readonly TrayIcon trayIcon;
+        private readonly MiniWidgetForm miniWidget;
+        private AppSettings settings = new();
         private CancellationTokenSource? cancellationTokenSource;
         private Task? monitorTask;
         private bool closeAfterStop;
+        private bool inMiniMode;
+        private bool settingsExpanded = true;
+        private bool shownTrayHint;
+        private bool loading = true;
+        private int logLineCount;
 
         public Form1()
         {
             InitializeComponent();
+
+            trayIcon = new TrayIcon();
+            trayIcon.ShowRequested += (_, _) => ShowDashboard();
+            trayIcon.MiniRequested += (_, _) => EnterMiniMode();
+            trayIcon.ToggleRequested += (_, _) => ToggleMonitoring();
+            trayIcon.ExitRequested += (_, _) => Close();
+
+            miniWidget = new MiniWidgetForm();
+            miniWidget.RestoreRequested += (_, _) => ShowDashboard();
+            miniWidget.ToggleRequested += (_, _) => ToggleMonitoring();
+
+            foreach (var graph in new[] { pingGraph, miniWidget.Graph })
+            {
+                graph.AddSeries("Ethernet", Theme.Accent);
+                graph.AddSeries("Wi-Fi", Theme.Secondary);
+            }
+            ethernetCard.LinkName = "Ethernet";
+            wifiCard.LinkName = "Wi-Fi";
+
+            ApplyTheme();
             FormClosing += Form1_FormClosing;
+            Resize += Form1_Resize;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Theme.UseDarkTitleBar(Handle);
         }
 
         private void Form1_Load(object? sender, EventArgs e)
         {
             PopulateNetworkAdapters();
+            LoadSettings();
+            loading = false;
+            ResetDashboard();
+            Log("Ready. Check the settings, then press Start monitoring.");
         }
+
+        // ---------------------------------------------------------------- Theme & layout
+
+        private void ApplyTheme()
+        {
+            BackColor = Theme.Background;
+            ForeColor = Theme.Text;
+            Font = Theme.Body;
+            Theme.Apply(this);
+
+            titleLabel.Font = Theme.Heading;
+            titleLabel.ForeColor = Theme.Text;
+            statePill.Font = Theme.SmallBold;
+            heroValueLabel.Font = Theme.Hero;
+            heroValueLabel.ForeColor = Theme.Muted;
+            heroSubLabel.ForeColor = Theme.Muted;
+
+            settingsToggleButton.Font = Theme.Bold;
+            settingsToggleButton.ForeColor = Theme.Text;
+            settingsToggleButton.BackColor = Theme.Background;
+            settingsToggleButton.FlatAppearance.BorderSize = 0;
+            settingsToggleButton.FlatAppearance.MouseOverBackColor = Theme.Surface;
+
+            startStopButton.Font = Theme.Bold;
+            logBox.Font = Theme.Log;
+
+            SetStatePill("IDLE", Theme.Muted);
+            SetStartStopAppearance(false);
+        }
+
+        private void SetStatePill(string text, Color color)
+        {
+            statePill.Text = text;
+            statePill.ForeColor = color;
+            // A 20% tint of the state colour over the window background.
+            var bg = Theme.Background;
+            statePill.BackColor = Color.FromArgb(
+                (color.R * 51 + bg.R * 204) / 255,
+                (color.G * 51 + bg.G * 204) / 255,
+                (color.B * 51 + bg.B * 204) / 255);
+        }
+
+        private void SetStartStopAppearance(bool monitoring)
+        {
+            startStopButton.Text = monitoring ? "Stop monitoring" : "Start monitoring";
+            Theme.StyleAccentButton(startStopButton, monitoring ? Theme.Bad : Theme.Accent);
+            trayIcon.SetMonitoring(monitoring);
+        }
+
+        private void SetSettingsExpanded(bool expanded)
+        {
+            settingsExpanded = expanded;
+            settingsLayout.Visible = expanded;
+            settingsToggleButton.Text = expanded ? "▾  Settings" : "▸  Settings";
+        }
+
+        private void SettingsToggleButton_Click(object? sender, EventArgs e) => SetSettingsExpanded(!settingsExpanded);
+
+        private void SelectionChanged(object? sender, EventArgs e)
+        {
+            if (!loading && monitorTask == null)
+            {
+                ResetDashboard();
+            }
+        }
+
+        // Settings are read once at start, so lock them while monitoring to avoid implying live changes.
+        private void SetInputsEnabled(bool enabled)
+        {
+            serverTextBox.Enabled = enabled;
+            thresholdNumeric.Enabled = enabled;
+            intervalNumeric.Enabled = enabled;
+            failuresNumeric.Enabled = enabled;
+            ethernetComboBox.Enabled = enabled;
+            wifiComboBox.Enabled = enabled;
+            primaryComboBox.Enabled = enabled;
+        }
+
+        // ---------------------------------------------------------------- Adapters & settings
 
         private void PopulateNetworkAdapters()
         {
@@ -64,22 +185,218 @@ namespace NetPulse
             }
             catch (Exception ex)
             {
-                UpdateStatus($"Error loading adapters: {ex.Message}");
+                Log($"Error loading adapters: {ex.Message}", LogLevel.Error);
             }
         }
 
-        private async void StartButton_Click(object? sender, EventArgs e)
+        private void LoadSettings()
+        {
+            settings = SettingsStore.Load(out string? error);
+            if (error != null)
+            {
+                Log($"Couldn't read saved settings, using defaults: {error}", LogLevel.Warn);
+            }
+
+            serverTextBox.Text = settings.Server;
+            thresholdNumeric.Value = ClampTo(thresholdNumeric, settings.Threshold);
+            intervalNumeric.Value = ClampTo(intervalNumeric, settings.Interval);
+            failuresNumeric.Value = ClampTo(failuresNumeric, settings.MaxFailures);
+            SelectAdapter(ethernetComboBox, settings.EthernetAdapter);
+            SelectAdapter(wifiComboBox, settings.WifiAdapter);
+            primaryComboBox.SelectedIndex = settings.WifiIsPrimary ? 1 : 0;
+            SetSettingsExpanded(settings.SettingsExpanded);
+        }
+
+        private void SaveSettings()
+        {
+            if (inMiniMode)
+            {
+                RememberMiniPosition();
+            }
+            settings = settings with
+            {
+                Server = serverTextBox.Text.Trim(),
+                Threshold = (int)thresholdNumeric.Value,
+                Interval = (int)intervalNumeric.Value,
+                MaxFailures = (int)failuresNumeric.Value,
+                EthernetAdapter = (ethernetComboBox.SelectedItem as AdapterItem)?.Name ?? settings.EthernetAdapter,
+                WifiAdapter = (wifiComboBox.SelectedItem as AdapterItem)?.Name ?? settings.WifiAdapter,
+                WifiIsPrimary = primaryComboBox.SelectedIndex == 1,
+                SettingsExpanded = settingsExpanded
+            };
+            if (!SettingsStore.Save(settings, out string? error))
+            {
+                Log($"Couldn't save settings: {error}", LogLevel.Warn);
+            }
+        }
+
+        private static decimal ClampTo(NumericUpDown numeric, int value) => Math.Clamp(value, numeric.Minimum, numeric.Maximum);
+
+        private static void SelectAdapter(ComboBox comboBox, string? adapterName)
+        {
+            if (adapterName == null)
+            {
+                return;
+            }
+            for (int i = 0; i < comboBox.Items.Count; i++)
+            {
+                if (comboBox.Items[i] is AdapterItem item && item.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase))
+                {
+                    comboBox.SelectedIndex = i;
+                    return;
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- Dashboard, mini mode & tray
+
+        // Idle view: no live pings, cards show roles and whether each adapter is up.
+        private void ResetDashboard()
+        {
+            heroValueLabel.Text = "— ms";
+            heroValueLabel.ForeColor = Theme.Muted;
+            heroSubLabel.Text = "Not monitoring";
+            SetStatePill("IDLE", Theme.Muted);
+
+            bool wifiIsPrimary = primaryComboBox.SelectedIndex == 1;
+            int threshold = (int)thresholdNumeric.Value;
+            string ethernetName = (ethernetComboBox.SelectedItem as AdapterItem)?.Name ?? "";
+            string wifiName = (wifiComboBox.SelectedItem as AdapterItem)?.Name ?? "";
+            ethernetCard.SetState(new LinkState(ethernetName, !wifiIsPrimary, false, IsAdapterUp(ethernetName), null, threshold));
+            wifiCard.SetState(new LinkState(wifiName, wifiIsPrimary, false, IsAdapterUp(wifiName), null, threshold));
+
+            trayIcon.SetStatus(Theme.Muted, "NetPulse: Idle");
+            miniWidget.SetStatus("Idle", Theme.Muted, monitoring: false);
+        }
+
+        private void ApplySnapshot(MonitorSnapshot s)
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            var active = s.OnPrimary ? s.Primary : s.Backup;
+            var activePing = s.OnPrimary ? s.PrimaryPing : s.BackupPing;
+            string pingText = activePing.Success ? $"{activePing.RoundtripTime} ms" : "No reply";
+
+            heroValueLabel.Text = pingText;
+            heroValueLabel.ForeColor = Theme.ForPing(activePing, s.Threshold);
+            heroSubLabel.Text = s.OnPrimary
+                ? $"on {active.Label}"
+                : $"on {active.Label} (backup) · {s.Primary.Label} {(s.PrimaryUp ? Format(s.PrimaryPing) : "down")}";
+            SetStatePill(s.OnPrimary ? "MONITORING" : "ON BACKUP", s.OnPrimary ? Theme.Good : Theme.Warn);
+
+            foreach (var graph in new[] { pingGraph, miniWidget.Graph })
+            {
+                graph.Threshold = s.Threshold;
+                graph.Push(s.Primary.Label, s.PrimaryPing.Success ? s.PrimaryPing.RoundtripTime : null);
+                graph.Push(s.Backup.Label, s.BackupPing.Success ? s.BackupPing.RoundtripTime : null);
+            }
+
+            CardFor(s.Primary).SetState(new LinkState(s.Primary.Adapter, true, s.OnPrimary, s.PrimaryUp, s.PrimaryPing, s.Threshold));
+            CardFor(s.Backup).SetState(new LinkState(s.Backup.Adapter, false, !s.OnPrimary, s.BackupUp, s.BackupPing, s.Threshold));
+
+            bool bothFailing = !s.PrimaryPing.Success && !s.BackupPing.Success;
+            Color statusColor = bothFailing ? Theme.Bad : s.OnPrimary ? Theme.Good : Theme.Warn;
+            trayIcon.SetStatus(statusColor, $"NetPulse: {active.Label} {pingText}");
+            miniWidget.SetStatus($"{active.Label}  {pingText}", statusColor, monitoring: true);
+        }
+
+        private LinkCard CardFor(Link link) => link.Label == "Ethernet" ? ethernetCard : wifiCard;
+
+        private void MiniButton_Click(object? sender, EventArgs e) => EnterMiniMode();
+
+        private void EnterMiniMode()
+        {
+            if (inMiniMode)
+            {
+                return;
+            }
+            inMiniMode = true;
+            miniWidget.Location = GetMiniLocation();
+            miniWidget.Show();
+            Hide();
+        }
+
+        private void ShowDashboard()
+        {
+            if (inMiniMode)
+            {
+                RememberMiniPosition();
+                miniWidget.Hide();
+                inMiniMode = false;
+            }
+            Show();
+            if (WindowState == FormWindowState.Minimized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            Activate();
+        }
+
+        private void RememberMiniPosition() =>
+            settings = settings with { MiniX = miniWidget.Left, MiniY = miniWidget.Top };
+
+        private Point GetMiniLocation()
+        {
+            if (settings.MiniX is int x && settings.MiniY is int y)
+            {
+                var saved = new Rectangle(x, y, miniWidget.Width, miniWidget.Height);
+                if (Screen.AllScreens.Any(screen => screen.WorkingArea.IntersectsWith(saved)))
+                {
+                    return new Point(x, y);
+                }
+            }
+            // First time (or the saved spot is off-screen): top-right of the current screen.
+            var area = Screen.FromControl(this).WorkingArea;
+            return new Point(area.Right - miniWidget.Width - 16, area.Top + 16);
+        }
+
+        // Minimizing hides to the tray instead of the taskbar.
+        private void Form1_Resize(object? sender, EventArgs e)
+        {
+            if (WindowState == FormWindowState.Minimized && !inMiniMode)
+            {
+                Hide();
+                if (!shownTrayHint)
+                {
+                    shownTrayHint = true;
+                    trayIcon.Notify("NetPulse is still running", "Double-click the tray icon to bring it back.");
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- Start / stop
+
+        private void StartStopButton_Click(object? sender, EventArgs e) => ToggleMonitoring();
+
+        private async void ToggleMonitoring()
+        {
+            if (monitorTask != null)
+            {
+                StopMonitoring();
+            }
+            else
+            {
+                await StartMonitoringAsync();
+            }
+        }
+
+        private async Task StartMonitoringAsync()
         {
             if (string.IsNullOrWhiteSpace(serverTextBox.Text)
                 || ethernetComboBox.SelectedItem is not AdapterItem ethernet
                 || wifiComboBox.SelectedItem is not AdapterItem wifi)
             {
-                UpdateStatus("Please fill all fields.");
+                Log("Enter a game server and pick both adapters first.", LogLevel.Warn);
+                ShowDashboard();
                 return;
             }
             if (ethernet.Name.Equals(wifi.Name, StringComparison.OrdinalIgnoreCase))
             {
-                UpdateStatus("Pick two different adapters.");
+                Log("Pick two different adapters.", LogLevel.Warn);
+                ShowDashboard();
                 return;
             }
 
@@ -89,9 +406,11 @@ namespace NetPulse
             var primary = wifiIsPrimary ? wifiLink : ethernetLink;
             var backup = wifiIsPrimary ? ethernetLink : wifiLink;
 
+            SaveSettings();
             SetInputsEnabled(false);
-            startButton.Enabled = false;
-            stopButton.Enabled = true;
+            SetStartStopAppearance(true);
+            pingGraph.Clear();
+            miniWidget.Graph.Clear();
             var cts = new CancellationTokenSource();
             cancellationTokenSource = cts;
 
@@ -109,7 +428,7 @@ namespace NetPulse
             }
             catch (Exception ex)
             {
-                UpdateStatus($"Error: {ex.Message}");
+                Log($"Error: {ex.Message}", LogLevel.Error);
             }
             finally
             {
@@ -117,9 +436,10 @@ namespace NetPulse
                 cancellationTokenSource = null;
                 monitorTask = null;
                 SetInputsEnabled(true);
-                startButton.Enabled = true;
-                stopButton.Enabled = false;
-                UpdateStatus("Monitoring stopped.");
+                startStopButton.Enabled = true;
+                SetStartStopAppearance(false);
+                ResetDashboard();
+                Log("Monitoring stopped.");
             }
 
             if (closeAfterStop)
@@ -128,25 +448,15 @@ namespace NetPulse
             }
         }
 
-        // Settings are read once at start, so lock them while monitoring to avoid implying live changes.
-        private void SetInputsEnabled(bool enabled)
+        private void StopMonitoring()
         {
-            serverTextBox.Enabled = enabled;
-            thresholdNumeric.Enabled = enabled;
-            intervalNumeric.Enabled = enabled;
-            failuresNumeric.Enabled = enabled;
-            ethernetComboBox.Enabled = enabled;
-            wifiComboBox.Enabled = enabled;
-            primaryComboBox.Enabled = enabled;
-        }
-
-        private void StopButton_Click(object? sender, EventArgs e)
-        {
-            if (cancellationTokenSource != null && !cancellationTokenSource.IsCancellationRequested)
+            if (cancellationTokenSource is { IsCancellationRequested: false } cts)
             {
-                stopButton.Enabled = false;
-                UpdateStatus("Stopping...");
-                cancellationTokenSource.Cancel();
+                startStopButton.Enabled = false;
+                startStopButton.Text = "Stopping…";
+                SetStatePill("STOPPING", Theme.Muted);
+                Log("Stopping...");
+                cts.Cancel();
             }
         }
 
@@ -158,8 +468,12 @@ namespace NetPulse
                 e.Cancel = true;
                 closeAfterStop = true;
                 cancellationTokenSource?.Cancel();
+                return;
             }
+            SaveSettings();
         }
+
+        // ---------------------------------------------------------------- Monitoring loop
 
         private async Task MonitorNetworkAsync(string server, int threshold, int interval, int maxFailures, Link primary, Link backup, CancellationToken token)
         {
@@ -169,7 +483,8 @@ namespace NetPulse
 
             bool onPrimary = IsAdapterUp(primary.Adapter);
             await ApplyPreferredLinkAsync(onPrimary ? primary : backup, onPrimary ? backup : primary);
-            UpdateStatus($"Monitoring started on {(onPrimary ? primary : backup).Label} (primary: {primary.Label}, backup: {backup.Label}).");
+            SetStatePill(onPrimary ? "MONITORING" : "ON BACKUP", onPrimary ? Theme.Good : Theme.Warn);
+            Log($"Monitoring started on {(onPrimary ? primary : backup).Label} (primary: {primary.Label}, backup: {backup.Label}).");
 
             try
             {
@@ -179,11 +494,15 @@ namespace NetPulse
                     {
                         var target = await ResolveIPv4Async(server, token);
 
-                        // The primary is always probed from its own address, even while the backup carries the traffic.
+                        // Both links are probed from their own addresses every check, so the
+                        // dashboard shows live numbers for each and the primary can be re-tested
+                        // while the backup carries the traffic.
                         bool isPrimaryUp = IsAdapterUp(primary.Adapter);
-                        var primaryPing = isPrimaryUp
-                            ? await PingFromAdapterAsync(target, primary.Adapter, timeout)
-                            : PingResult.Failed;
+                        bool isBackupUp = IsAdapterUp(backup.Adapter);
+                        var primaryTask = isPrimaryUp ? PingFromAdapterAsync(target, primary.Adapter, timeout) : Task.FromResult(PingResult.Failed);
+                        var backupTask = isBackupUp ? PingFromAdapterAsync(target, backup.Adapter, timeout) : Task.FromResult(PingResult.Failed);
+                        var primaryPing = await primaryTask;
+                        var backupPing = await backupTask;
                         bool isPrimaryGood = primaryPing.Success && primaryPing.RoundtripTime <= threshold;
 
                         if (onPrimary)
@@ -191,15 +510,15 @@ namespace NetPulse
                             if (isPrimaryGood)
                             {
                                 failureCount = 0;
-                                UpdateStatus($"Using {primary.Label}: {primaryPing.RoundtripTime}ms");
+                                Log($"Using {primary.Label}: {primaryPing.RoundtripTime}ms", LogLevel.Good);
                             }
                             else
                             {
                                 // A downed adapter switches right away; a bad ping counts toward maxFailures.
                                 failureCount = isPrimaryUp ? failureCount + 1 : maxFailures;
-                                UpdateStatus(isPrimaryUp
+                                Log(isPrimaryUp
                                     ? $"{primary.Label} Issue ({failureCount}/{maxFailures}): {Format(primaryPing)}"
-                                    : $"{primary.Label} adapter is down.");
+                                    : $"{primary.Label} adapter is down.", LogLevel.Warn);
 
                                 if (failureCount >= maxFailures)
                                 {
@@ -207,34 +526,42 @@ namespace NetPulse
                                     await ApplyPreferredLinkAsync(backup, primary);
                                     failureCount = 0;
                                     primaryStableCount = 0;
-                                    UpdateStatus($"Switched to {backup.Label}");
+                                    Log($"Switched to {backup.Label}", LogLevel.Switch);
+                                    string reason = !isPrimaryUp
+                                        ? $"{primary.Label} adapter went down."
+                                        : primaryPing.Success
+                                            ? $"{primary.Label} ping was {primaryPing.RoundtripTime} ms, over the {threshold} ms limit."
+                                            : $"{primary.Label} stopped replying.";
+                                    trayIcon.Notify($"Switched to {backup.Label}", reason, ToolTipIcon.Warning);
                                 }
                             }
                         }
                         else
                         {
-                            var backupPing = await PingFromAdapterAsync(target, backup.Adapter, timeout);
-                            UpdateStatus($"Using {backup.Label}: Ping {Format(backupPing)}");
+                            Log($"Using {backup.Label}: Ping {Format(backupPing)}");
 
                             if (isPrimaryGood)
                             {
                                 primaryStableCount++;
-                                UpdateStatus($"{primary.Label} Check ({primaryStableCount}/{MaxStableChecks}): {primaryPing.RoundtripTime}ms");
+                                Log($"{primary.Label} Check ({primaryStableCount}/{MaxStableChecks}): {primaryPing.RoundtripTime}ms");
                                 if (primaryStableCount >= MaxStableChecks)
                                 {
                                     onPrimary = true;
                                     await ApplyPreferredLinkAsync(primary, backup);
                                     primaryStableCount = 0;
                                     failureCount = 0;
-                                    UpdateStatus($"Switched to {primary.Label}");
+                                    Log($"Switched to {primary.Label}", LogLevel.Switch);
+                                    trayIcon.Notify($"Back on {primary.Label}", $"{primary.Label} was stable for {MaxStableChecks} checks in a row.");
                                 }
                             }
                             else
                             {
                                 primaryStableCount = 0;
-                                UpdateStatus(isPrimaryUp ? $"{primary.Label} is: {Format(primaryPing)}" : $"{primary.Label} adapter is down.");
+                                Log(isPrimaryUp ? $"{primary.Label} is: {Format(primaryPing)}" : $"{primary.Label} adapter is down.", LogLevel.Warn);
                             }
                         }
+
+                        ApplySnapshot(new MonitorSnapshot(primary, backup, onPrimary, primaryPing, isPrimaryUp, backupPing, isBackupUp, threshold));
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested)
                     {
@@ -242,7 +569,7 @@ namespace NetPulse
                     }
                     catch (Exception ex)
                     {
-                        UpdateStatus($"Error: {ex.Message}");
+                        Log($"Error: {ex.Message}", LogLevel.Error);
                     }
 
                     // Always wait between checks, including after an error, so failures can't spin the loop.
@@ -261,6 +588,8 @@ namespace NetPulse
                 await RestoreAutomaticMetricsAsync(primary.Adapter, backup.Adapter);
             }
         }
+
+        // ---------------------------------------------------------------- Networking helpers
 
         private static async Task<IPAddress> ResolveIPv4Async(string server, CancellationToken token)
         {
@@ -361,38 +690,89 @@ namespace NetPulse
                 if (process.ExitCode != 0)
                 {
                     string firstLine = error.Split('\n').FirstOrDefault()?.Trim() ?? "";
-                    UpdateStatus($"Failed to {action}: {(firstLine.Length > 0 ? firstLine : $"exit code {process.ExitCode}")}");
+                    Log($"Failed to {action}: {(firstLine.Length > 0 ? firstLine : $"exit code {process.ExitCode}")}", LogLevel.Error);
                 }
             }
             catch (Exception ex)
             {
-                UpdateStatus($"Failed to {action}: {ex.Message}");
+                Log($"Failed to {action}: {ex.Message}", LogLevel.Error);
             }
         }
 
         private static string Format(PingResult ping) => ping.Success ? $"{ping.RoundtripTime}ms" : "N/A";
 
-        private void UpdateStatus(string message)
+        // ---------------------------------------------------------------- Log
+
+        private void Log(string message, LogLevel level = LogLevel.Info)
         {
-            if (IsDisposed || statusTextBox.IsDisposed)
+            if (IsDisposed || logBox.IsDisposed)
             {
                 return;
             }
-            if (statusTextBox.InvokeRequired)
+            if (logBox.InvokeRequired)
             {
-                statusTextBox.BeginInvoke(new Action(() => UpdateStatus(message)));
+                logBox.BeginInvoke(new Action(() => Log(message, level)));
+                return;
             }
-            else
+
+            if (logLineCount >= MaxLogLines)
             {
-                statusTextBox.AppendText($"{DateTime.Now:HH:mm:ss}: {message}\r\n");
-                statusTextBox.SelectionStart = statusTextBox.Text.Length;
-                statusTextBox.ScrollToCaret();
+                TrimLog(100);
+            }
+
+            logBox.SelectionStart = logBox.TextLength;
+            logBox.SelectionLength = 0;
+            logBox.SelectionColor = Theme.Muted;
+            logBox.AppendText($"{DateTime.Now:HH:mm:ss}  ");
+            logBox.SelectionColor = level switch
+            {
+                LogLevel.Good => Theme.Good,
+                LogLevel.Warn => Theme.Warn,
+                LogLevel.Switch or LogLevel.Error => Theme.Bad,
+                _ => Theme.Text
+            };
+            logBox.AppendText(message + "\n");
+            logLineCount++;
+            logBox.SelectionStart = logBox.TextLength;
+            logBox.ScrollToCaret();
+        }
+
+        // Drops the oldest lines so the log can run all day without growing forever.
+        private void TrimLog(int lines)
+        {
+            string text = logBox.Text;
+            int cut = 0;
+            for (int i = 0; i < lines; i++)
+            {
+                int next = text.IndexOf('\n', cut);
+                if (next < 0)
+                {
+                    break;
+                }
+                cut = next + 1;
+            }
+            if (cut > 0)
+            {
+                logBox.Select(0, cut);
+                logBox.SelectedText = "";
+                logLineCount = Math.Max(0, logLineCount - lines);
             }
         }
     }
 
-    // One connection's role in monitoring: the Windows adapter name plus the label shown in the log.
+    // One connection's role in monitoring: the Windows adapter name plus the label shown in the UI.
     internal sealed record Link(string Adapter, string Label);
+
+    // Everything the UI needs from one monitoring check.
+    internal sealed record MonitorSnapshot(
+        Link Primary,
+        Link Backup,
+        bool OnPrimary,
+        PingResult PrimaryPing,
+        bool PrimaryUp,
+        PingResult BackupPing,
+        bool BackupUp,
+        int Threshold);
 
     internal sealed record AdapterItem(string Name, string Display)
     {

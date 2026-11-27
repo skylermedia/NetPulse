@@ -1,0 +1,61 @@
+using System.Text.Json;
+
+namespace NetPulse
+{
+    // Everything NetPulse remembers between launches. Missing fields fall back to these defaults.
+    internal sealed record AppSettings
+    {
+        public string Server { get; init; } = "ping-naw.ds.on.epicgames.com";
+        public int Threshold { get; init; } = 50;
+        public int Interval { get; init; } = 1;
+        public int MaxFailures { get; init; } = 3;
+        public string? EthernetAdapter { get; init; }
+        public string? WifiAdapter { get; init; }
+        public bool WifiIsPrimary { get; init; }
+        public bool SettingsExpanded { get; init; } = true;
+        public int? MiniX { get; init; }
+        public int? MiniY { get; init; }
+    }
+
+    internal static class SettingsStore
+    {
+        public static readonly string FilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetPulse", "settings.json");
+
+        private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+        public static AppSettings Load(out string? error)
+        {
+            error = null;
+            try
+            {
+                if (!File.Exists(FilePath))
+                {
+                    return new AppSettings();
+                }
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Options) ?? new AppSettings();
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return new AppSettings();
+            }
+        }
+
+        public static bool Save(AppSettings settings, out string? error)
+        {
+            error = null;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                File.WriteAllText(FilePath, JsonSerializer.Serialize(settings, Options));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+    }
+}

@@ -1,8 +1,31 @@
-﻿namespace NetPulse
+﻿#nullable disable
+
+namespace NetPulse
 {
     partial class Form1
     {
         private System.ComponentModel.IContainer components = null;
+
+        // Layout containers
+        private System.Windows.Forms.TableLayoutPanel rootLayout;
+        private System.Windows.Forms.TableLayoutPanel headerLayout;
+        private System.Windows.Forms.TableLayoutPanel cardsLayout;
+        private System.Windows.Forms.TableLayoutPanel settingsLayout;
+
+        // Header
+        private System.Windows.Forms.Label titleLabel;
+        private System.Windows.Forms.Label statePill;
+        private System.Windows.Forms.Button miniButton;
+
+        // Live status
+        private System.Windows.Forms.Label heroValueLabel;
+        private System.Windows.Forms.Label heroSubLabel;
+        private PingGraph pingGraph;
+        private LinkCard ethernetCard;
+        private LinkCard wifiCard;
+
+        // Settings
+        private System.Windows.Forms.Button settingsToggleButton;
         private System.Windows.Forms.Label serverLabel;
         private System.Windows.Forms.TextBox serverTextBox;
         private System.Windows.Forms.Label thresholdLabel;
@@ -11,27 +34,43 @@
         private System.Windows.Forms.NumericUpDown intervalNumeric;
         private System.Windows.Forms.Label failuresLabel;
         private System.Windows.Forms.NumericUpDown failuresNumeric;
+        private System.Windows.Forms.Label primaryLabel;
+        private System.Windows.Forms.ComboBox primaryComboBox;
         private System.Windows.Forms.Label ethernetLabel;
         private System.Windows.Forms.ComboBox ethernetComboBox;
         private System.Windows.Forms.Label wifiLabel;
         private System.Windows.Forms.ComboBox wifiComboBox;
-        private System.Windows.Forms.Label primaryLabel;
-        private System.Windows.Forms.ComboBox primaryComboBox;
-        private System.Windows.Forms.Button startButton;
-        private System.Windows.Forms.Button stopButton;
-        private System.Windows.Forms.TextBox statusTextBox;
+
+        // Actions + log
+        private System.Windows.Forms.Button startStopButton;
+        private System.Windows.Forms.RichTextBox logBox;
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && (components != null))
+            if (disposing)
             {
-                components.Dispose();
+                components?.Dispose();
+                trayIcon?.Dispose();
+                miniWidget?.Dispose();
             }
             base.Dispose(disposing);
         }
 
         private void InitializeComponent()
         {
+            this.rootLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.headerLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.cardsLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.settingsLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.titleLabel = new System.Windows.Forms.Label();
+            this.statePill = new System.Windows.Forms.Label();
+            this.miniButton = new System.Windows.Forms.Button();
+            this.heroValueLabel = new System.Windows.Forms.Label();
+            this.heroSubLabel = new System.Windows.Forms.Label();
+            this.pingGraph = new PingGraph();
+            this.ethernetCard = new LinkCard();
+            this.wifiCard = new LinkCard();
+            this.settingsToggleButton = new System.Windows.Forms.Button();
             this.serverLabel = new System.Windows.Forms.Label();
             this.serverTextBox = new System.Windows.Forms.TextBox();
             this.thresholdLabel = new System.Windows.Forms.Label();
@@ -40,247 +79,335 @@
             this.intervalNumeric = new System.Windows.Forms.NumericUpDown();
             this.failuresLabel = new System.Windows.Forms.Label();
             this.failuresNumeric = new System.Windows.Forms.NumericUpDown();
+            this.primaryLabel = new System.Windows.Forms.Label();
+            this.primaryComboBox = new System.Windows.Forms.ComboBox();
             this.ethernetLabel = new System.Windows.Forms.Label();
             this.ethernetComboBox = new System.Windows.Forms.ComboBox();
             this.wifiLabel = new System.Windows.Forms.Label();
             this.wifiComboBox = new System.Windows.Forms.ComboBox();
-            this.primaryLabel = new System.Windows.Forms.Label();
-            this.primaryComboBox = new System.Windows.Forms.ComboBox();
-            this.startButton = new System.Windows.Forms.Button();
-            this.stopButton = new System.Windows.Forms.Button();
-            this.statusTextBox = new System.Windows.Forms.TextBox();
+            this.startStopButton = new System.Windows.Forms.Button();
+            this.logBox = new System.Windows.Forms.RichTextBox();
             ((System.ComponentModel.ISupportInitialize)(this.thresholdNumeric)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.intervalNumeric)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.failuresNumeric)).BeginInit();
+            this.rootLayout.SuspendLayout();
+            this.headerLayout.SuspendLayout();
+            this.cardsLayout.SuspendLayout();
+            this.settingsLayout.SuspendLayout();
             this.SuspendLayout();
-            // 
-            // serverLabel
-            // 
+            //
+            // rootLayout: one column, one row per section; the log row takes the leftover height.
+            //
+            this.rootLayout.ColumnCount = 1;
+            this.rootLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.rootLayout.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.rootLayout.Padding = new System.Windows.Forms.Padding(16, 12, 16, 16);
+            this.rootLayout.Name = "rootLayout";
+            this.rootLayout.RowCount = 9;
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.rootLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.rootLayout.Controls.Add(this.headerLayout, 0, 0);
+            this.rootLayout.Controls.Add(this.heroValueLabel, 0, 1);
+            this.rootLayout.Controls.Add(this.heroSubLabel, 0, 2);
+            this.rootLayout.Controls.Add(this.pingGraph, 0, 3);
+            this.rootLayout.Controls.Add(this.cardsLayout, 0, 4);
+            this.rootLayout.Controls.Add(this.settingsToggleButton, 0, 5);
+            this.rootLayout.Controls.Add(this.settingsLayout, 0, 6);
+            this.rootLayout.Controls.Add(this.startStopButton, 0, 7);
+            this.rootLayout.Controls.Add(this.logBox, 0, 8);
+            //
+            // headerLayout: title | state pill | mini button
+            //
+            this.headerLayout.AutoSize = true;
+            this.headerLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.headerLayout.ColumnCount = 3;
+            this.headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.headerLayout.RowCount = 1;
+            this.headerLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.headerLayout.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.headerLayout.Margin = new System.Windows.Forms.Padding(0, 0, 0, 4);
+            this.headerLayout.Name = "headerLayout";
+            this.headerLayout.Controls.Add(this.titleLabel, 0, 0);
+            this.headerLayout.Controls.Add(this.statePill, 1, 0);
+            this.headerLayout.Controls.Add(this.miniButton, 2, 0);
+            //
+            // titleLabel
+            //
+            this.titleLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.titleLabel.AutoSize = true;
+            this.titleLabel.Margin = new System.Windows.Forms.Padding(0);
+            this.titleLabel.Name = "titleLabel";
+            this.titleLabel.Text = "NetPulse";
+            //
+            // statePill
+            //
+            this.statePill.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.statePill.AutoSize = true;
+            this.statePill.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
+            this.statePill.Name = "statePill";
+            this.statePill.Padding = new System.Windows.Forms.Padding(8, 3, 8, 3);
+            this.statePill.Text = "IDLE";
+            //
+            // miniButton
+            //
+            this.miniButton.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.miniButton.AutoSize = true;
+            this.miniButton.Margin = new System.Windows.Forms.Padding(0);
+            this.miniButton.Name = "miniButton";
+            this.miniButton.Padding = new System.Windows.Forms.Padding(6, 0, 6, 0);
+            this.miniButton.Text = "⤡  Mini";
+            this.miniButton.TabIndex = 0;
+            this.miniButton.Click += new System.EventHandler(this.MiniButton_Click);
+            //
+            // heroValueLabel
+            //
+            this.heroValueLabel.AutoSize = true;
+            this.heroValueLabel.Margin = new System.Windows.Forms.Padding(0, 6, 0, 0);
+            this.heroValueLabel.Name = "heroValueLabel";
+            this.heroValueLabel.Text = "— ms";
+            //
+            // heroSubLabel
+            //
+            this.heroSubLabel.AutoSize = true;
+            this.heroSubLabel.Margin = new System.Windows.Forms.Padding(3, 0, 0, 10);
+            this.heroSubLabel.Name = "heroSubLabel";
+            this.heroSubLabel.Text = "Not monitoring";
+            //
+            // pingGraph
+            //
+            this.pingGraph.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Top;
+            this.pingGraph.Margin = new System.Windows.Forms.Padding(0, 0, 0, 12);
+            this.pingGraph.Name = "pingGraph";
+            this.pingGraph.Size = new System.Drawing.Size(528, 120);
+            //
+            // cardsLayout: Ethernet card | Wi-Fi card
+            //
+            this.cardsLayout.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Top;
+            this.cardsLayout.ColumnCount = 2;
+            this.cardsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.cardsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.cardsLayout.RowCount = 1;
+            this.cardsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.cardsLayout.Margin = new System.Windows.Forms.Padding(0, 0, 0, 8);
+            this.cardsLayout.Name = "cardsLayout";
+            this.cardsLayout.Size = new System.Drawing.Size(528, 92);
+            this.cardsLayout.Controls.Add(this.ethernetCard, 0, 0);
+            this.cardsLayout.Controls.Add(this.wifiCard, 1, 0);
+            //
+            // ethernetCard / wifiCard
+            //
+            this.ethernetCard.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.ethernetCard.Margin = new System.Windows.Forms.Padding(0, 0, 6, 0);
+            this.ethernetCard.Name = "ethernetCard";
+            this.wifiCard.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.wifiCard.Margin = new System.Windows.Forms.Padding(6, 0, 0, 0);
+            this.wifiCard.Name = "wifiCard";
+            //
+            // settingsToggleButton
+            //
+            this.settingsToggleButton.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.settingsToggleButton.AutoSize = true;
+            this.settingsToggleButton.Margin = new System.Windows.Forms.Padding(0, 0, 0, 4);
+            this.settingsToggleButton.Name = "settingsToggleButton";
+            this.settingsToggleButton.TabIndex = 1;
+            this.settingsToggleButton.Text = "▾  Settings";
+            this.settingsToggleButton.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this.settingsToggleButton.Click += new System.EventHandler(this.SettingsToggleButton_Click);
+            //
+            // settingsLayout: label | input | label | input
+            //
+            this.settingsLayout.AutoSize = true;
+            this.settingsLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.settingsLayout.ColumnCount = 4;
+            this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.settingsLayout.RowCount = 4;
+            this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.settingsLayout.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.settingsLayout.Margin = new System.Windows.Forms.Padding(0, 0, 0, 8);
+            this.settingsLayout.Name = "settingsLayout";
+            this.settingsLayout.Controls.Add(this.serverLabel, 0, 0);
+            this.settingsLayout.Controls.Add(this.serverTextBox, 1, 0);
+            this.settingsLayout.SetColumnSpan(this.serverTextBox, 3);
+            this.settingsLayout.Controls.Add(this.thresholdLabel, 0, 1);
+            this.settingsLayout.Controls.Add(this.thresholdNumeric, 1, 1);
+            this.settingsLayout.Controls.Add(this.intervalLabel, 2, 1);
+            this.settingsLayout.Controls.Add(this.intervalNumeric, 3, 1);
+            this.settingsLayout.Controls.Add(this.failuresLabel, 0, 2);
+            this.settingsLayout.Controls.Add(this.failuresNumeric, 1, 2);
+            this.settingsLayout.Controls.Add(this.primaryLabel, 2, 2);
+            this.settingsLayout.Controls.Add(this.primaryComboBox, 3, 2);
+            this.settingsLayout.Controls.Add(this.ethernetLabel, 0, 3);
+            this.settingsLayout.Controls.Add(this.ethernetComboBox, 1, 3);
+            this.settingsLayout.Controls.Add(this.wifiLabel, 2, 3);
+            this.settingsLayout.Controls.Add(this.wifiComboBox, 3, 3);
+            //
+            // Settings labels
+            //
+            this.serverLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
             this.serverLabel.AutoSize = true;
-            this.serverLabel.Location = new System.Drawing.Point(20, 20);
+            this.serverLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
             this.serverLabel.Name = "serverLabel";
-            this.serverLabel.Size = new System.Drawing.Size(100, 20);
-            this.serverLabel.TabIndex = 0;
-            this.serverLabel.Text = "Game Server IP:";
-            this.serverLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.serverLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // serverTextBox
-            // 
-            this.serverTextBox.Location = new System.Drawing.Point(160, 17);
-            this.serverTextBox.Name = "serverTextBox";
-            this.serverTextBox.Size = new System.Drawing.Size(250, 27);
-            this.serverTextBox.TabIndex = 1;
-            this.serverTextBox.Text = "ping-naw.ds.on.epicgames.com";
-            this.serverTextBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.serverTextBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // thresholdLabel
-            // 
+            this.serverLabel.Text = "Game server";
+            this.thresholdLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
             this.thresholdLabel.AutoSize = true;
-            this.thresholdLabel.Location = new System.Drawing.Point(20, 60);
+            this.thresholdLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
             this.thresholdLabel.Name = "thresholdLabel";
-            this.thresholdLabel.Size = new System.Drawing.Size(130, 20);
-            this.thresholdLabel.TabIndex = 2;
-            this.thresholdLabel.Text = "Ping Threshold (ms):";
-            this.thresholdLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.thresholdLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
+            this.thresholdLabel.Text = "Threshold (ms)";
+            this.intervalLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.intervalLabel.AutoSize = true;
+            this.intervalLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.intervalLabel.Name = "intervalLabel";
+            this.intervalLabel.Text = "Interval (s)";
+            this.failuresLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.failuresLabel.AutoSize = true;
+            this.failuresLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.failuresLabel.Name = "failuresLabel";
+            this.failuresLabel.Text = "Max failures";
+            this.primaryLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.primaryLabel.AutoSize = true;
+            this.primaryLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.primaryLabel.Name = "primaryLabel";
+            this.primaryLabel.Text = "Primary link";
+            this.ethernetLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.ethernetLabel.AutoSize = true;
+            this.ethernetLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.ethernetLabel.Name = "ethernetLabel";
+            this.ethernetLabel.Text = "Ethernet";
+            this.wifiLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.wifiLabel.AutoSize = true;
+            this.wifiLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.wifiLabel.Name = "wifiLabel";
+            this.wifiLabel.Text = "Wi-Fi";
+            //
+            // serverTextBox
+            //
+            this.serverTextBox.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.serverTextBox.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
+            this.serverTextBox.Name = "serverTextBox";
+            this.serverTextBox.TabIndex = 2;
+            this.serverTextBox.Text = "ping-naw.ds.on.epicgames.com";
+            //
             // thresholdNumeric
-            // 
-            this.thresholdNumeric.Location = new System.Drawing.Point(160, 57);
+            //
+            this.thresholdNumeric.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.thresholdNumeric.Margin = new System.Windows.Forms.Padding(0, 4, 16, 4);
             this.thresholdNumeric.Maximum = new decimal(new int[] { 1000, 0, 0, 0 });
+            this.thresholdNumeric.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
             this.thresholdNumeric.Name = "thresholdNumeric";
-            this.thresholdNumeric.Size = new System.Drawing.Size(120, 27);
             this.thresholdNumeric.TabIndex = 3;
             this.thresholdNumeric.Value = new decimal(new int[] { 50, 0, 0, 0 });
-            this.thresholdNumeric.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.thresholdNumeric.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // intervalLabel
-            // 
-            this.intervalLabel.AutoSize = true;
-            this.intervalLabel.Location = new System.Drawing.Point(20, 100);
-            this.intervalLabel.Name = "intervalLabel";
-            this.intervalLabel.Size = new System.Drawing.Size(130, 20);
-            this.intervalLabel.TabIndex = 4;
-            this.intervalLabel.Text = "Check Interval (s):";
-            this.intervalLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.intervalLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
+            //
             // intervalNumeric
-            // 
-            this.intervalNumeric.Location = new System.Drawing.Point(160, 97);
+            //
+            this.intervalNumeric.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.intervalNumeric.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
             this.intervalNumeric.Maximum = new decimal(new int[] { 60, 0, 0, 0 });
             this.intervalNumeric.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
             this.intervalNumeric.Name = "intervalNumeric";
-            this.intervalNumeric.Size = new System.Drawing.Size(120, 27);
-            this.intervalNumeric.TabIndex = 5;
+            this.intervalNumeric.TabIndex = 4;
             this.intervalNumeric.Value = new decimal(new int[] { 1, 0, 0, 0 });
-            this.intervalNumeric.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.intervalNumeric.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // failuresLabel
-            // 
-            this.failuresLabel.AutoSize = true;
-            this.failuresLabel.Location = new System.Drawing.Point(20, 140);
-            this.failuresLabel.Name = "failuresLabel";
-            this.failuresLabel.Size = new System.Drawing.Size(90, 20);
-            this.failuresLabel.TabIndex = 6;
-            this.failuresLabel.Text = "Max Failures:";
-            this.failuresLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.failuresLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
+            //
             // failuresNumeric
-            // 
-            this.failuresNumeric.Location = new System.Drawing.Point(160, 137);
+            //
+            this.failuresNumeric.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.failuresNumeric.Margin = new System.Windows.Forms.Padding(0, 4, 16, 4);
             this.failuresNumeric.Maximum = new decimal(new int[] { 10, 0, 0, 0 });
             this.failuresNumeric.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
             this.failuresNumeric.Name = "failuresNumeric";
-            this.failuresNumeric.Size = new System.Drawing.Size(120, 27);
-            this.failuresNumeric.TabIndex = 7;
+            this.failuresNumeric.TabIndex = 5;
             this.failuresNumeric.Value = new decimal(new int[] { 3, 0, 0, 0 });
-            this.failuresNumeric.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.failuresNumeric.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // ethernetLabel
-            // 
-            this.ethernetLabel.AutoSize = true;
-            this.ethernetLabel.Location = new System.Drawing.Point(20, 180);
-            this.ethernetLabel.Name = "ethernetLabel";
-            this.ethernetLabel.Size = new System.Drawing.Size(100, 20);
-            this.ethernetLabel.TabIndex = 8;
-            this.ethernetLabel.Text = "Ethernet Adapter:";
-            this.ethernetLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.ethernetLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // ethernetComboBox
-            // 
-            this.ethernetComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.ethernetComboBox.FormattingEnabled = true;
-            this.ethernetComboBox.Location = new System.Drawing.Point(160, 177);
-            this.ethernetComboBox.Name = "ethernetComboBox";
-            this.ethernetComboBox.Size = new System.Drawing.Size(250, 28);
-            this.ethernetComboBox.TabIndex = 9;
-            this.ethernetComboBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.ethernetComboBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // wifiLabel
-            // 
-            this.wifiLabel.AutoSize = true;
-            this.wifiLabel.Location = new System.Drawing.Point(20, 220);
-            this.wifiLabel.Name = "wifiLabel";
-            this.wifiLabel.Size = new System.Drawing.Size(80, 20);
-            this.wifiLabel.TabIndex = 10;
-            this.wifiLabel.Text = "Wi-Fi Adapter:";
-            this.wifiLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.wifiLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // wifiComboBox
-            // 
-            this.wifiComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.wifiComboBox.FormattingEnabled = true;
-            this.wifiComboBox.Location = new System.Drawing.Point(160, 217);
-            this.wifiComboBox.Name = "wifiComboBox";
-            this.wifiComboBox.Size = new System.Drawing.Size(250, 28);
-            this.wifiComboBox.TabIndex = 11;
-            this.wifiComboBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.wifiComboBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            //
-            // primaryLabel
-            //
-            this.primaryLabel.AutoSize = true;
-            this.primaryLabel.Location = new System.Drawing.Point(20, 260);
-            this.primaryLabel.Name = "primaryLabel";
-            this.primaryLabel.Size = new System.Drawing.Size(130, 20);
-            this.primaryLabel.TabIndex = 12;
-            this.primaryLabel.Text = "Primary Connection:";
-            this.primaryLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.primaryLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
             //
             // primaryComboBox
             //
+            this.primaryComboBox.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
             this.primaryComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.primaryComboBox.FormattingEnabled = true;
-            this.primaryComboBox.Items.AddRange(new object[] { "Ethernet (Wi-Fi as backup)", "Wi-Fi (Ethernet as backup)" });
-            this.primaryComboBox.Location = new System.Drawing.Point(160, 257);
+            this.primaryComboBox.Items.AddRange(new object[] { "Ethernet", "Wi-Fi" });
+            this.primaryComboBox.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
             this.primaryComboBox.Name = "primaryComboBox";
-            this.primaryComboBox.Size = new System.Drawing.Size(250, 28);
             this.primaryComboBox.SelectedIndex = 0;
-            this.primaryComboBox.TabIndex = 13;
-            this.primaryComboBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.primaryComboBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
+            this.primaryComboBox.TabIndex = 6;
+            this.primaryComboBox.SelectedIndexChanged += new System.EventHandler(this.SelectionChanged);
             //
-            // startButton
+            // ethernetComboBox
             //
-            this.startButton.Location = new System.Drawing.Point(20, 300);
-            this.startButton.Name = "startButton";
-            this.startButton.Size = new System.Drawing.Size(180, 40);
-            this.startButton.TabIndex = 14;
-            this.startButton.Text = "Start Monitoring";
-            this.startButton.UseVisualStyleBackColor = true;
-            this.startButton.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.startButton.Click += new System.EventHandler(this.StartButton_Click);
-            this.startButton.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // stopButton
-            // 
-            this.stopButton.Enabled = false;
-            this.stopButton.Location = new System.Drawing.Point(210, 300);
-            this.stopButton.Name = "stopButton";
-            this.stopButton.Size = new System.Drawing.Size(180, 40);
-            this.stopButton.TabIndex = 15;
-            this.stopButton.Text = "Stop Monitoring";
-            this.stopButton.UseVisualStyleBackColor = true;
-            this.stopButton.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.stopButton.Click += new System.EventHandler(this.StopButton_Click);
-            this.stopButton.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
-            // statusTextBox
-            // 
-            this.statusTextBox.Location = new System.Drawing.Point(20, 350);
-            this.statusTextBox.Multiline = true;
-            this.statusTextBox.Name = "statusTextBox";
-            this.statusTextBox.ReadOnly = true;
-            this.statusTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-            this.statusTextBox.Size = new System.Drawing.Size(480, 150);
-            this.statusTextBox.TabIndex = 16;
-            this.statusTextBox.Text = "Status: Idle";
-            this.statusTextBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            this.statusTextBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Bottom;
-            // 
+            this.ethernetComboBox.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.ethernetComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.ethernetComboBox.DropDownWidth = 320;
+            this.ethernetComboBox.Margin = new System.Windows.Forms.Padding(0, 4, 16, 4);
+            this.ethernetComboBox.Name = "ethernetComboBox";
+            this.ethernetComboBox.TabIndex = 7;
+            this.ethernetComboBox.SelectedIndexChanged += new System.EventHandler(this.SelectionChanged);
+            //
+            // wifiComboBox
+            //
+            this.wifiComboBox.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.wifiComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.wifiComboBox.DropDownWidth = 320;
+            this.wifiComboBox.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
+            this.wifiComboBox.Name = "wifiComboBox";
+            this.wifiComboBox.TabIndex = 8;
+            this.wifiComboBox.SelectedIndexChanged += new System.EventHandler(this.SelectionChanged);
+            //
+            // startStopButton
+            //
+            this.startStopButton.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Top;
+            this.startStopButton.Margin = new System.Windows.Forms.Padding(0, 0, 0, 12);
+            this.startStopButton.Name = "startStopButton";
+            this.startStopButton.Size = new System.Drawing.Size(528, 40);
+            this.startStopButton.TabIndex = 9;
+            this.startStopButton.Text = "Start monitoring";
+            this.startStopButton.Click += new System.EventHandler(this.StartStopButton_Click);
+            //
+            // logBox
+            //
+            this.logBox.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.logBox.Margin = new System.Windows.Forms.Padding(0);
+            this.logBox.MinimumSize = new System.Drawing.Size(0, 80);
+            this.logBox.Name = "logBox";
+            this.logBox.ReadOnly = true;
+            this.logBox.ScrollBars = System.Windows.Forms.RichTextBoxScrollBars.Vertical;
+            this.logBox.TabIndex = 10;
+            this.logBox.TabStop = false;
+            this.logBox.Text = "";
+            //
             // Form1
-            // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 20F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.AutoSize = false;
-            this.ClientSize = new System.Drawing.Size(520, 520);
+            //
+            this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
+            this.ClientSize = new System.Drawing.Size(560, 760);
+            this.MinimumSize = new System.Drawing.Size(500, 560);
+            this.Controls.Add(this.rootLayout);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
-            this.Controls.Add(this.statusTextBox);
-            this.Controls.Add(this.stopButton);
-            this.Controls.Add(this.startButton);
-            this.Controls.Add(this.primaryComboBox);
-            this.Controls.Add(this.primaryLabel);
-            this.Controls.Add(this.wifiComboBox);
-            this.Controls.Add(this.wifiLabel);
-            this.Controls.Add(this.ethernetComboBox);
-            this.Controls.Add(this.ethernetLabel);
-            this.Controls.Add(this.failuresNumeric);
-            this.Controls.Add(this.failuresLabel);
-            this.Controls.Add(this.intervalNumeric);
-            this.Controls.Add(this.intervalLabel);
-            this.Controls.Add(this.thresholdNumeric);
-            this.Controls.Add(this.thresholdLabel);
-            this.Controls.Add(this.serverTextBox);
-            this.Controls.Add(this.serverLabel);
             this.Name = "Form1";
+            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "NetPulse";
             this.Load += new System.EventHandler(this.Form1_Load);
             ((System.ComponentModel.ISupportInitialize)(this.thresholdNumeric)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.intervalNumeric)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.failuresNumeric)).EndInit();
+            this.settingsLayout.ResumeLayout(false);
+            this.settingsLayout.PerformLayout();
+            this.cardsLayout.ResumeLayout(false);
+            this.headerLayout.ResumeLayout(false);
+            this.headerLayout.PerformLayout();
+            this.rootLayout.ResumeLayout(false);
+            this.rootLayout.PerformLayout();
             this.ResumeLayout(false);
-            this.PerformLayout();
         }
     }
 }

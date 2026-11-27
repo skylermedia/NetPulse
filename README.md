@@ -9,9 +9,12 @@
 - 📡 **Real-Time Ping Monitoring**: Continuously pings a user-specified game server to check latency.
 - 🔀 **Choose Your Primary**: Use Ethernet as primary with Wi-Fi as backup, or Wi-Fi as primary with Ethernet as backup.
 - 🔄 **Automatic Network Switching**: Switches to the backup if the primary's ping exceeds the threshold for a set number of failures.
-- 📊 **Backup Ping Display**: Shows the backup connection's ping while it's in use.
+- 📊 **Live Dashboard**: A dark-themed window with a large live ping readout, a ping graph for both connections, and a card per connection showing its role, whether it's active, and its latest ping.
 - 🔙 **Smart Revert**: Reverts to the primary after three consecutive stable pings.
-- 🖥️ **User-Friendly GUI**: Simple interface to configure server IP, ping threshold, check interval, max failures, and network adapters.
+- 🪟 **Mini Mode**: Collapse to a small always-on-top strip (active link, ping, mini graph, start/stop) that sits over your game.
+- 🔔 **Tray Icon & Notifications**: A coloured tray dot shows the current state, and Windows notifications tell you when NetPulse switches connections. Minimizing hides to the tray.
+- 🎨 **Colour-Coded Log**: Green for good pings, amber for issues, red for switches and errors.
+- 💾 **Remembers Your Settings**: Server, thresholds, adapters, primary choice and the mini strip's position are saved to `%AppData%\NetPulse\settings.json`.
 - ⚙️ **Windows Integration**: Switches by changing adapter route priority (interface metrics), so both adapters stay connected and the primary keeps being tested while you're on the backup. Automatic metrics are restored when monitoring stops.
 - 📦 **Single-File Executable**: Distribute as a single, self-contained executable for easy sharing.
 
@@ -32,9 +35,11 @@
    - **Ethernet/Wi-Fi Adapters**: Select your network adapters from the dropdowns.
    - **Primary Connection**: Pick Ethernet or Wi-Fi as the primary; the other becomes the backup.
 
+   - Settings live in the collapsible **Settings** section and are locked while monitoring.
+
 3. **Start Monitoring**:
 
-   - Click **Start Monitoring** to begin pinging the server.
+   - Click **Start monitoring** to begin pinging the server.
    - The app will:
      - Monitor the primary connection's ping.
      - Switch to the backup if ping exceeds the threshold for the set number of failures.
@@ -43,11 +48,18 @@
 
 4. **Stop Monitoring**:
 
-   - Click **Stop Monitoring** to pause the process.
+   - Click **Stop monitoring** to pause the process.
 
 5. **View Status**:
 
-   - The status box shows real-time updates (e.g., `Using Ethernet: 20ms`, `Using Wi-Fi: Ping 45ms`).
+   - The dashboard shows the live ping, a graph of recent pings for both connections, and which one is active.
+   - The log shows real-time updates (e.g., `Using Ethernet: 20ms`, `Using Wi-Fi: Ping 45ms`).
+
+6. **Mini Mode & Tray**:
+
+   - Click **⤡ Mini** to switch to the always-on-top strip. Drag it anywhere, and click **⤢** to return to the dashboard.
+   - Minimize to hide NetPulse in the system tray. Double-click the tray icon to bring it back, or right-click it for Show, Mini mode, Start/Stop and Exit.
+   - Closing the window exits NetPulse and restores automatic adapter priority.
 
 ---
 
@@ -146,13 +158,18 @@ To distribute NetPulse as a single executable:
     netsh interface set interface "Wi-Fi" enable
     ```
 
-- **GUI Text Issues**
+- **Window Too Tall or Cramped**
 
-  - Adjust `ClientSize` in `Form1.Designer.cs` if needed:
+  - Collapse the **Settings** section, or resize the window; the log takes up the leftover space.
+  - To change the default size, adjust `ClientSize` in `Form1.Designer.cs`:
 
     ```csharp
-    this.ClientSize = new System.Drawing.Size(550, 480);
+    this.ClientSize = new System.Drawing.Size(560, 760);
     ```
+
+- **Reset Saved Settings**
+
+  - Close NetPulse and delete `%AppData%\NetPulse\settings.json`.
 
 - **Ping Issues**:
 
