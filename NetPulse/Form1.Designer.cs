@@ -40,6 +40,7 @@ namespace NetPulse
         private System.Windows.Forms.ComboBox ethernetComboBox;
         private System.Windows.Forms.Label wifiLabel;
         private System.Windows.Forms.ComboBox wifiComboBox;
+        private System.Windows.Forms.CheckBox showAllAdaptersCheckBox;
 
         // Actions + log
         private System.Windows.Forms.Button startStopButton;
@@ -85,6 +86,7 @@ namespace NetPulse
             this.ethernetComboBox = new System.Windows.Forms.ComboBox();
             this.wifiLabel = new System.Windows.Forms.Label();
             this.wifiComboBox = new System.Windows.Forms.ComboBox();
+            this.showAllAdaptersCheckBox = new System.Windows.Forms.CheckBox();
             this.startStopButton = new System.Windows.Forms.Button();
             this.logBox = new System.Windows.Forms.RichTextBox();
             ((System.ComponentModel.ISupportInitialize)(this.thresholdNumeric)).BeginInit();
@@ -232,7 +234,8 @@ namespace NetPulse
             this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.settingsLayout.RowCount = 4;
+            this.settingsLayout.RowCount = 5;
+            this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
@@ -255,6 +258,8 @@ namespace NetPulse
             this.settingsLayout.Controls.Add(this.ethernetComboBox, 1, 3);
             this.settingsLayout.Controls.Add(this.wifiLabel, 2, 3);
             this.settingsLayout.Controls.Add(this.wifiComboBox, 3, 3);
+            this.settingsLayout.Controls.Add(this.showAllAdaptersCheckBox, 1, 4);
+            this.settingsLayout.SetColumnSpan(this.showAllAdaptersCheckBox, 3);
             //
             // Settings labels
             //
@@ -363,13 +368,23 @@ namespace NetPulse
             this.wifiComboBox.TabIndex = 8;
             this.wifiComboBox.SelectedIndexChanged += new System.EventHandler(this.SelectionChanged);
             //
+            // showAllAdaptersCheckBox
+            //
+            this.showAllAdaptersCheckBox.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.showAllAdaptersCheckBox.AutoSize = true;
+            this.showAllAdaptersCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 0, 4);
+            this.showAllAdaptersCheckBox.Name = "showAllAdaptersCheckBox";
+            this.showAllAdaptersCheckBox.TabIndex = 9;
+            this.showAllAdaptersCheckBox.Text = "Show all adapters (virtual, VPN, Bluetooth…)";
+            this.showAllAdaptersCheckBox.CheckedChanged += new System.EventHandler(this.ShowAllAdaptersCheckBox_CheckedChanged);
+            //
             // startStopButton
             //
             this.startStopButton.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Top;
             this.startStopButton.Margin = new System.Windows.Forms.Padding(0, 0, 0, 12);
             this.startStopButton.Name = "startStopButton";
             this.startStopButton.Size = new System.Drawing.Size(528, 40);
-            this.startStopButton.TabIndex = 9;
+            this.startStopButton.TabIndex = 10;
             this.startStopButton.Text = "Start monitoring";
             this.startStopButton.Click += new System.EventHandler(this.StartStopButton_Click);
             //
@@ -381,7 +396,7 @@ namespace NetPulse
             this.logBox.Name = "logBox";
             this.logBox.ReadOnly = true;
             this.logBox.ScrollBars = System.Windows.Forms.RichTextBoxScrollBars.Vertical;
-            this.logBox.TabIndex = 10;
+            this.logBox.TabIndex = 11;
             this.logBox.TabStop = false;
             this.logBox.Text = "";
             //

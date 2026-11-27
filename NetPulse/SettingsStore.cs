@@ -12,6 +12,7 @@ namespace NetPulse
         public string? EthernetAdapter { get; init; }
         public string? WifiAdapter { get; init; }
         public bool WifiIsPrimary { get; init; }
+        public bool ShowAllAdapters { get; init; }
         public bool SettingsExpanded { get; init; } = true;
         public int? MiniX { get; init; }
         public int? MiniY { get; init; }

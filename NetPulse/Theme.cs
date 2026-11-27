@@ -56,6 +56,15 @@ namespace NetPulse
                     button.Cursor = Cursors.Hand;
                     button.UseVisualStyleBackColor = false;
                     break;
+                case CheckBox checkBox:
+                    checkBox.FlatStyle = FlatStyle.Flat;
+                    checkBox.FlatAppearance.BorderColor = Border;
+                    checkBox.FlatAppearance.CheckedBackColor = Accent;
+                    checkBox.FlatAppearance.MouseOverBackColor = Input;
+                    checkBox.BackColor = Background;
+                    checkBox.ForeColor = Muted;
+                    checkBox.Cursor = Cursors.Hand;
+                    break;
                 case ComboBox comboBox:
                     comboBox.FlatStyle = FlatStyle.Flat;
                     comboBox.BackColor = Input;

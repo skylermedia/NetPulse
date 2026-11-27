@@ -14,7 +14,8 @@
 - 🪟 **Mini Mode**: Collapse to a small always-on-top strip (active link, ping, mini graph, start/stop) that sits over your game.
 - 🔔 **Tray Icon & Notifications**: A coloured tray dot shows the current state, and Windows notifications tell you when NetPulse switches connections. Minimizing hides to the tray.
 - 🎨 **Colour-Coded Log**: Green for good pings, amber for issues, red for switches and errors.
-- 💾 **Remembers Your Settings**: Server, thresholds, adapters, primary choice and the mini strip's position are saved to `%AppData%\NetPulse\settings.json`.
+- 🧹 **Clean Adapter Lists**: Only real Ethernet and Wi-Fi hardware appears in the dropdowns by default, with a "Show all adapters" option for unusual setups.
+- 💾 **Remembers Your Settings**: Server, thresholds, adapters, primary choice, the "Show all adapters" option and the mini strip's position are saved to `%AppData%\NetPulse\settings.json`.
 - ⚙️ **Windows Integration**: Switches by changing adapter route priority (interface metrics), so both adapters stay connected and the primary keeps being tested while you're on the backup. Automatic metrics are restored when monitoring stops.
 - 📦 **Single-File Executable**: Distribute as a single, self-contained executable for easy sharing.
 
@@ -32,7 +33,8 @@
    - **Ping Threshold (ms)**: Set the maximum acceptable ping (e.g., `50`).
    - **Check Interval (s)**: Define how often to ping (e.g., `1` second).
    - **Max Failures**: Set the number of failed pings before switching to the backup (e.g., `3`).
-   - **Ethernet/Wi-Fi Adapters**: Select your network adapters from the dropdowns.
+   - **Ethernet/Wi-Fi Adapters**: Select your network adapters from the dropdowns. Only real Ethernet and Wi-Fi hardware is listed, with connected adapters first; virtual, VPN, Bluetooth and Wi-Fi Direct adapters are hidden.
+   - **Show all adapters**: Tick this to list every adapter in both dropdowns, for setups like a VPN or virtual switch as one of the links (e.g. with a Hyper-V external switch, your connection's IP lives on the `vEthernet` adapter, not the physical one).
    - **Primary Connection**: Pick Ethernet or Wi-Fi as the primary; the other becomes the backup.
 
    - Settings live in the collapsible **Settings** section and are locked while monitoring.
