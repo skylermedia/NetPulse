@@ -150,10 +150,10 @@ namespace NetPulse
             ethernetComboBox.Enabled = enabled;
             wifiComboBox.Enabled = enabled;
             primaryComboBox.Enabled = enabled;
-            showAllAdaptersCheckBox.Enabled = enabled;
+            adapterTypesFlow.Enabled = enabled;
         }
 
-        private void ShowAllAdaptersCheckBox_CheckedChanged(object? sender, EventArgs e)
+        private void AdapterTypeCheckBox_CheckedChanged(object? sender, EventArgs e)
         {
             if (loading)
             {
@@ -167,12 +167,21 @@ namespace NetPulse
 
         // ---------------------------------------------------------------- Adapters & settings
 
+        // The optional adapter types, each with its "Also show" checkbox and label.
+        private (AdapterCategory Category, CheckBox CheckBox, string Label)[] AdapterTypeOptions => new[]
+        {
+            (AdapterCategory.VirtualMachine, showVirtualMachineCheckBox, "Virtual machine"),
+            (AdapterCategory.Vpn, showVpnCheckBox, "VPN"),
+            (AdapterCategory.Bluetooth, showBluetoothCheckBox, "Bluetooth"),
+            (AdapterCategory.WifiDirect, showWifiDirectCheckBox, "Wi-Fi Direct"),
+            (AdapterCategory.Other, showOtherCheckBox, "Other")
+        };
+
         // Fills both dropdowns, keeping the given adapters selected when they're still listed.
-        // By default only real Ethernet / Wi-Fi hardware is shown (see AdapterFilter);
-        // "Show all adapters" lists every adapter in both dropdowns.
+        // Real Ethernet / Wi-Fi hardware always goes in its own dropdown (see AdapterFilter).
+        // Each "Also show" type that's ticked is added to both dropdowns, after the hardware.
         private void PopulateNetworkAdapters(string? preferredEthernet, string? preferredWifi)
         {
-            bool showAll = showAllAdaptersCheckBox.Checked;
             try
             {
                 // Connected adapters first, then alphabetical. Loopback can never reach a server.
@@ -180,21 +189,31 @@ namespace NetPulse
                     .Where(ni => ni.NetworkInterfaceType != NetworkInterfaceType.Loopback)
                     .OrderByDescending(ni => ni.OperationalStatus == OperationalStatus.Up)
                     .ThenBy(ni => ni.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(ni => (Adapter: ni, Category: AdapterFilter.Classify(ni)))
                     .ToList();
 
-                var ethernet = showAll ? adapters : adapters.Where(AdapterFilter.IsEthernetCandidate).ToList();
-                var wifi = showAll ? adapters : adapters.Where(AdapterFilter.IsWifiCandidate).ToList();
+                var shownTypes = AdapterTypeOptions.Where(o => o.CheckBox.Checked).Select(o => o.Category).ToHashSet();
+                var extras = adapters.Where(a => shownTypes.Contains(a.Category)).ToList();
+                var ethernet = adapters.Where(a => a.Category == AdapterCategory.Ethernet).Concat(extras).ToList();
+                var wifi = adapters.Where(a => a.Category == AdapterCategory.WiFi).Concat(extras).ToList();
 
-                FillAdapterComboBox(ethernetComboBox, ethernet, preferredEthernet, showAll);
-                FillAdapterComboBox(wifiComboBox, wifi, preferredWifi, showAll);
+                FillAdapterComboBox(ethernetComboBox, ethernet, preferredEthernet);
+                FillAdapterComboBox(wifiComboBox, wifi, preferredWifi);
 
-                if (!showAll && ethernet.Count == 0)
+                // Show how many adapters each option would add, so it's clear which ones matter here.
+                foreach (var option in AdapterTypeOptions)
                 {
-                    Log("No Ethernet adapter found. Tick \"Show all adapters\" if yours isn't listed.", LogLevel.Warn);
+                    int count = adapters.Count(a => a.Category == option.Category);
+                    option.CheckBox.Text = $"{option.Label} ({count})";
                 }
-                if (!showAll && wifi.Count == 0)
+
+                if (ethernet.Count == 0)
                 {
-                    Log("No Wi-Fi adapter found. Tick \"Show all adapters\" if yours isn't listed.", LogLevel.Warn);
+                    Log("No Ethernet adapter found. If yours isn't listed, try the \"Also show\" options.", LogLevel.Warn);
+                }
+                if (wifi.Count == 0)
+                {
+                    Log("No Wi-Fi adapter found. If yours isn't listed, try the \"Also show\" options.", LogLevel.Warn);
                 }
             }
             catch (Exception ex)
@@ -203,19 +222,20 @@ namespace NetPulse
             }
         }
 
-        private static void FillAdapterComboBox(ComboBox comboBox, List<NetworkInterface> adapters, string? preferred, bool showDescriptions)
+        private static void FillAdapterComboBox(ComboBox comboBox, List<(NetworkInterface Adapter, AdapterCategory Category)> adapters, string? preferred)
         {
             comboBox.BeginUpdate();
             try
             {
                 comboBox.Items.Clear();
                 comboBox.DisplayMember = nameof(AdapterItem.Display);
-                foreach (var ni in adapters)
+                foreach (var (ni, category) in adapters)
                 {
-                    // With every adapter listed, the driver description is what tells similar names apart.
-                    string display = showDescriptions
-                        ? $"{ni.Name} ({ni.OperationalStatus}) · {ni.Description}"
-                        : $"{ni.Name} ({ni.OperationalStatus})";
+                    // Extra adapters get their driver description, which is what tells similar names apart.
+                    bool isHardware = category is AdapterCategory.Ethernet or AdapterCategory.WiFi;
+                    string display = isHardware
+                        ? $"{ni.Name} ({ni.OperationalStatus})"
+                        : $"{ni.Name} ({ni.OperationalStatus}) · {ni.Description}";
                     comboBox.Items.Add(new AdapterItem(ni.Name, display));
                 }
             }
@@ -242,7 +262,11 @@ namespace NetPulse
             thresholdNumeric.Value = ClampTo(thresholdNumeric, settings.Threshold);
             intervalNumeric.Value = ClampTo(intervalNumeric, settings.Interval);
             failuresNumeric.Value = ClampTo(failuresNumeric, settings.MaxFailures);
-            showAllAdaptersCheckBox.Checked = settings.ShowAllAdapters;
+            showVirtualMachineCheckBox.Checked = settings.ShowVirtualMachineAdapters;
+            showVpnCheckBox.Checked = settings.ShowVpnAdapters;
+            showBluetoothCheckBox.Checked = settings.ShowBluetoothAdapters;
+            showWifiDirectCheckBox.Checked = settings.ShowWifiDirectAdapters;
+            showOtherCheckBox.Checked = settings.ShowOtherAdapters;
             primaryComboBox.SelectedIndex = settings.WifiIsPrimary ? 1 : 0;
             SetSettingsExpanded(settings.SettingsExpanded);
         }
@@ -262,7 +286,11 @@ namespace NetPulse
                 EthernetAdapter = (ethernetComboBox.SelectedItem as AdapterItem)?.Name ?? settings.EthernetAdapter,
                 WifiAdapter = (wifiComboBox.SelectedItem as AdapterItem)?.Name ?? settings.WifiAdapter,
                 WifiIsPrimary = primaryComboBox.SelectedIndex == 1,
-                ShowAllAdapters = showAllAdaptersCheckBox.Checked,
+                ShowVirtualMachineAdapters = showVirtualMachineCheckBox.Checked,
+                ShowVpnAdapters = showVpnCheckBox.Checked,
+                ShowBluetoothAdapters = showBluetoothCheckBox.Checked,
+                ShowWifiDirectAdapters = showWifiDirectCheckBox.Checked,
+                ShowOtherAdapters = showOtherCheckBox.Checked,
                 SettingsExpanded = settingsExpanded
             };
             if (!SettingsStore.Save(settings, out string? error))

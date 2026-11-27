@@ -40,7 +40,13 @@ namespace NetPulse
         private System.Windows.Forms.ComboBox ethernetComboBox;
         private System.Windows.Forms.Label wifiLabel;
         private System.Windows.Forms.ComboBox wifiComboBox;
-        private System.Windows.Forms.CheckBox showAllAdaptersCheckBox;
+        private System.Windows.Forms.Label adapterTypesLabel;
+        private System.Windows.Forms.FlowLayoutPanel adapterTypesFlow;
+        private System.Windows.Forms.CheckBox showVirtualMachineCheckBox;
+        private System.Windows.Forms.CheckBox showVpnCheckBox;
+        private System.Windows.Forms.CheckBox showBluetoothCheckBox;
+        private System.Windows.Forms.CheckBox showWifiDirectCheckBox;
+        private System.Windows.Forms.CheckBox showOtherCheckBox;
 
         // Actions + log
         private System.Windows.Forms.Button startStopButton;
@@ -86,7 +92,13 @@ namespace NetPulse
             this.ethernetComboBox = new System.Windows.Forms.ComboBox();
             this.wifiLabel = new System.Windows.Forms.Label();
             this.wifiComboBox = new System.Windows.Forms.ComboBox();
-            this.showAllAdaptersCheckBox = new System.Windows.Forms.CheckBox();
+            this.adapterTypesLabel = new System.Windows.Forms.Label();
+            this.adapterTypesFlow = new System.Windows.Forms.FlowLayoutPanel();
+            this.showVirtualMachineCheckBox = new System.Windows.Forms.CheckBox();
+            this.showVpnCheckBox = new System.Windows.Forms.CheckBox();
+            this.showBluetoothCheckBox = new System.Windows.Forms.CheckBox();
+            this.showWifiDirectCheckBox = new System.Windows.Forms.CheckBox();
+            this.showOtherCheckBox = new System.Windows.Forms.CheckBox();
             this.startStopButton = new System.Windows.Forms.Button();
             this.logBox = new System.Windows.Forms.RichTextBox();
             ((System.ComponentModel.ISupportInitialize)(this.thresholdNumeric)).BeginInit();
@@ -96,6 +108,7 @@ namespace NetPulse
             this.headerLayout.SuspendLayout();
             this.cardsLayout.SuspendLayout();
             this.settingsLayout.SuspendLayout();
+            this.adapterTypesFlow.SuspendLayout();
             this.SuspendLayout();
             //
             // rootLayout: one column, one row per section; the log row takes the leftover height.
@@ -258,8 +271,9 @@ namespace NetPulse
             this.settingsLayout.Controls.Add(this.ethernetComboBox, 1, 3);
             this.settingsLayout.Controls.Add(this.wifiLabel, 2, 3);
             this.settingsLayout.Controls.Add(this.wifiComboBox, 3, 3);
-            this.settingsLayout.Controls.Add(this.showAllAdaptersCheckBox, 1, 4);
-            this.settingsLayout.SetColumnSpan(this.showAllAdaptersCheckBox, 3);
+            this.settingsLayout.Controls.Add(this.adapterTypesLabel, 0, 4);
+            this.settingsLayout.Controls.Add(this.adapterTypesFlow, 1, 4);
+            this.settingsLayout.SetColumnSpan(this.adapterTypesFlow, 3);
             //
             // Settings labels
             //
@@ -368,15 +382,73 @@ namespace NetPulse
             this.wifiComboBox.TabIndex = 8;
             this.wifiComboBox.SelectedIndexChanged += new System.EventHandler(this.SelectionChanged);
             //
-            // showAllAdaptersCheckBox
+            // adapterTypesLabel
             //
-            this.showAllAdaptersCheckBox.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.showAllAdaptersCheckBox.AutoSize = true;
-            this.showAllAdaptersCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 0, 4);
-            this.showAllAdaptersCheckBox.Name = "showAllAdaptersCheckBox";
-            this.showAllAdaptersCheckBox.TabIndex = 9;
-            this.showAllAdaptersCheckBox.Text = "Show all adapters (virtual, VPN, Bluetooth…)";
-            this.showAllAdaptersCheckBox.CheckedChanged += new System.EventHandler(this.ShowAllAdaptersCheckBox_CheckedChanged);
+            this.adapterTypesLabel.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Top;
+            this.adapterTypesLabel.AutoSize = true;
+            this.adapterTypesLabel.Margin = new System.Windows.Forms.Padding(0, 6, 10, 4);
+            this.adapterTypesLabel.Name = "adapterTypesLabel";
+            this.adapterTypesLabel.Text = "Also show";
+            //
+            // adapterTypesFlow: one checkbox per kind of non-hardware adapter
+            //
+            this.adapterTypesFlow.AutoSize = true;
+            this.adapterTypesFlow.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.adapterTypesFlow.Controls.Add(this.showVirtualMachineCheckBox);
+            this.adapterTypesFlow.Controls.Add(this.showVpnCheckBox);
+            this.adapterTypesFlow.Controls.Add(this.showBluetoothCheckBox);
+            this.adapterTypesFlow.Controls.Add(this.showWifiDirectCheckBox);
+            this.adapterTypesFlow.Controls.Add(this.showOtherCheckBox);
+            this.adapterTypesFlow.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.adapterTypesFlow.Margin = new System.Windows.Forms.Padding(0, 2, 0, 4);
+            this.adapterTypesFlow.Name = "adapterTypesFlow";
+            this.adapterTypesFlow.TabIndex = 9;
+            this.adapterTypesFlow.WrapContents = true;
+            //
+            // showVirtualMachineCheckBox
+            //
+            this.showVirtualMachineCheckBox.AutoSize = true;
+            this.showVirtualMachineCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 14, 2);
+            this.showVirtualMachineCheckBox.Name = "showVirtualMachineCheckBox";
+            this.showVirtualMachineCheckBox.TabIndex = 0;
+            this.showVirtualMachineCheckBox.Text = "Virtual machine";
+            this.showVirtualMachineCheckBox.CheckedChanged += new System.EventHandler(this.AdapterTypeCheckBox_CheckedChanged);
+            //
+            // showVpnCheckBox
+            //
+            this.showVpnCheckBox.AutoSize = true;
+            this.showVpnCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 14, 2);
+            this.showVpnCheckBox.Name = "showVpnCheckBox";
+            this.showVpnCheckBox.TabIndex = 1;
+            this.showVpnCheckBox.Text = "VPN";
+            this.showVpnCheckBox.CheckedChanged += new System.EventHandler(this.AdapterTypeCheckBox_CheckedChanged);
+            //
+            // showBluetoothCheckBox
+            //
+            this.showBluetoothCheckBox.AutoSize = true;
+            this.showBluetoothCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 14, 2);
+            this.showBluetoothCheckBox.Name = "showBluetoothCheckBox";
+            this.showBluetoothCheckBox.TabIndex = 2;
+            this.showBluetoothCheckBox.Text = "Bluetooth";
+            this.showBluetoothCheckBox.CheckedChanged += new System.EventHandler(this.AdapterTypeCheckBox_CheckedChanged);
+            //
+            // showWifiDirectCheckBox
+            //
+            this.showWifiDirectCheckBox.AutoSize = true;
+            this.showWifiDirectCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 14, 2);
+            this.showWifiDirectCheckBox.Name = "showWifiDirectCheckBox";
+            this.showWifiDirectCheckBox.TabIndex = 3;
+            this.showWifiDirectCheckBox.Text = "Wi-Fi Direct";
+            this.showWifiDirectCheckBox.CheckedChanged += new System.EventHandler(this.AdapterTypeCheckBox_CheckedChanged);
+            //
+            // showOtherCheckBox
+            //
+            this.showOtherCheckBox.AutoSize = true;
+            this.showOtherCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 0, 2);
+            this.showOtherCheckBox.Name = "showOtherCheckBox";
+            this.showOtherCheckBox.TabIndex = 4;
+            this.showOtherCheckBox.Text = "Other";
+            this.showOtherCheckBox.CheckedChanged += new System.EventHandler(this.AdapterTypeCheckBox_CheckedChanged);
             //
             // startStopButton
             //
@@ -415,6 +487,8 @@ namespace NetPulse
             ((System.ComponentModel.ISupportInitialize)(this.thresholdNumeric)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.intervalNumeric)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.failuresNumeric)).EndInit();
+            this.adapterTypesFlow.ResumeLayout(false);
+            this.adapterTypesFlow.PerformLayout();
             this.settingsLayout.ResumeLayout(false);
             this.settingsLayout.PerformLayout();
             this.cardsLayout.ResumeLayout(false);

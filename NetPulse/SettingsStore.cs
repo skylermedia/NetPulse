@@ -12,7 +12,12 @@ namespace NetPulse
         public string? EthernetAdapter { get; init; }
         public string? WifiAdapter { get; init; }
         public bool WifiIsPrimary { get; init; }
-        public bool ShowAllAdapters { get; init; }
+        // Extra adapter types to list alongside real Ethernet / Wi-Fi hardware.
+        public bool ShowVirtualMachineAdapters { get; init; }
+        public bool ShowVpnAdapters { get; init; }
+        public bool ShowBluetoothAdapters { get; init; }
+        public bool ShowWifiDirectAdapters { get; init; }
+        public bool ShowOtherAdapters { get; init; }
         public bool SettingsExpanded { get; init; } = true;
         public int? MiniX { get; init; }
         public int? MiniY { get; init; }
