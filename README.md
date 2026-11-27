@@ -1,17 +1,18 @@
 # 🚀 NetPulse
 
-**NetPulse** is a lightweight Windows application built with C# and .NET 9.0 that optimizes your network connection for gaming. It monitors ping to a game server over Ethernet, automatically switches to Wi-Fi if the connection becomes unstable, displays the Wi-Fi ping, and reverts to Ethernet when stable again, ensuring that your network is as reliable as possible for competitive gaming!
+**NetPulse** is a lightweight Windows application built with C# and .NET 9.0 that optimizes your network connection for gaming. It monitors ping to a game server over your primary connection (Ethernet by default, or Wi-Fi if you prefer), automatically switches to the other one if the connection becomes unstable, displays the backup's ping, and reverts to the primary when it's stable again, ensuring that your network is as reliable as possible for competitive gaming!
 
 ---
 
 ## ✨ Features
 
 - 📡 **Real-Time Ping Monitoring**: Continuously pings a user-specified game server to check latency.
-- 🔄 **Automatic Network Switching**: Switches to Wi-Fi if Ethernet ping exceeds the threshold for a set number of failures.
-- 📊 **Wi-Fi Ping Display**: Shows the current Wi-Fi ping when using the wireless connection.
-- 🔙 **Smart Revert**: Reverts to Ethernet after three consecutive stable pings.
+- 🔀 **Choose Your Primary**: Use Ethernet as primary with Wi-Fi as backup, or Wi-Fi as primary with Ethernet as backup.
+- 🔄 **Automatic Network Switching**: Switches to the backup if the primary's ping exceeds the threshold for a set number of failures.
+- 📊 **Backup Ping Display**: Shows the backup connection's ping while it's in use.
+- 🔙 **Smart Revert**: Reverts to the primary after three consecutive stable pings.
 - 🖥️ **User-Friendly GUI**: Simple interface to configure server IP, ping threshold, check interval, max failures, and network adapters.
-- ⚙️ **Windows Integration**: Switches by changing adapter route priority (interface metrics), so both adapters stay connected and Ethernet keeps being tested while you're on Wi-Fi. Automatic metrics are restored when monitoring stops.
+- ⚙️ **Windows Integration**: Switches by changing adapter route priority (interface metrics), so both adapters stay connected and the primary keeps being tested while you're on the backup. Automatic metrics are restored when monitoring stops.
 - 📦 **Single-File Executable**: Distribute as a single, self-contained executable for easy sharing.
 
 ---
@@ -27,17 +28,18 @@
    - **Game Server IP**: Enter the server’s IP address (e.g., `1.1.1.1` for testing).
    - **Ping Threshold (ms)**: Set the maximum acceptable ping (e.g., `50`).
    - **Check Interval (s)**: Define how often to ping (e.g., `1` second).
-   - **Max Failures**: Set the number of failed pings before switching to Wi-Fi (e.g., `3`).
+   - **Max Failures**: Set the number of failed pings before switching to the backup (e.g., `3`).
    - **Ethernet/Wi-Fi Adapters**: Select your network adapters from the dropdowns.
+   - **Primary Connection**: Pick Ethernet or Wi-Fi as the primary; the other becomes the backup.
 
 3. **Start Monitoring**:
 
    - Click **Start Monitoring** to begin pinging the server.
    - The app will:
-     - Monitor Ethernet ping.
-     - Switch to Wi-Fi if ping exceeds the threshold for the set number of failures.
-     - Display Wi-Fi ping when active.
-     - Revert to Ethernet after three stable pings.
+     - Monitor the primary connection's ping.
+     - Switch to the backup if ping exceeds the threshold for the set number of failures.
+     - Display the backup's ping when active.
+     - Revert to the primary after three stable pings.
 
 4. **Stop Monitoring**:
 
@@ -45,7 +47,7 @@
 
 5. **View Status**:
 
-   - The status box shows real-time updates (e.g., `Ethernet stable: 20ms`, `Using Wi-Fi: Ping 45ms`).
+   - The status box shows real-time updates (e.g., `Using Ethernet: 20ms`, `Using Wi-Fi: Ping 45ms`).
 
 ---
 

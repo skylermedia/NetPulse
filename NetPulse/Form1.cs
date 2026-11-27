@@ -83,6 +83,13 @@ namespace NetPulse
                 return;
             }
 
+            var ethernetLink = new Link(ethernet.Name, "Ethernet");
+            var wifiLink = new Link(wifi.Name, "Wi-Fi");
+            bool wifiIsPrimary = primaryComboBox.SelectedIndex == 1;
+            var primary = wifiIsPrimary ? wifiLink : ethernetLink;
+            var backup = wifiIsPrimary ? ethernetLink : wifiLink;
+
+            SetInputsEnabled(false);
             startButton.Enabled = false;
             stopButton.Enabled = true;
             var cts = new CancellationTokenSource();
@@ -95,8 +102,8 @@ namespace NetPulse
                     (int)thresholdNumeric.Value,
                     (int)intervalNumeric.Value,
                     (int)failuresNumeric.Value,
-                    ethernet.Name,
-                    wifi.Name,
+                    primary,
+                    backup,
                     cts.Token);
                 await monitorTask;
             }
@@ -109,6 +116,7 @@ namespace NetPulse
                 cts.Dispose();
                 cancellationTokenSource = null;
                 monitorTask = null;
+                SetInputsEnabled(true);
                 startButton.Enabled = true;
                 stopButton.Enabled = false;
                 UpdateStatus("Monitoring stopped.");
@@ -118,6 +126,18 @@ namespace NetPulse
             {
                 Close();
             }
+        }
+
+        // Settings are read once at start, so lock them while monitoring to avoid implying live changes.
+        private void SetInputsEnabled(bool enabled)
+        {
+            serverTextBox.Enabled = enabled;
+            thresholdNumeric.Enabled = enabled;
+            intervalNumeric.Enabled = enabled;
+            failuresNumeric.Enabled = enabled;
+            ethernetComboBox.Enabled = enabled;
+            wifiComboBox.Enabled = enabled;
+            primaryComboBox.Enabled = enabled;
         }
 
         private void StopButton_Click(object? sender, EventArgs e)
@@ -141,15 +161,15 @@ namespace NetPulse
             }
         }
 
-        private async Task MonitorNetworkAsync(string server, int threshold, int interval, int maxFailures, string ethernetAdapter, string wifiAdapter, CancellationToken token)
+        private async Task MonitorNetworkAsync(string server, int threshold, int interval, int maxFailures, Link primary, Link backup, CancellationToken token)
         {
             int timeout = Math.Max(1000, threshold * 2);
             int failureCount = 0;
-            int ethernetStableCount = 0;
+            int primaryStableCount = 0;
 
-            var active = IsAdapterUp(ethernetAdapter) ? ActiveLink.Ethernet : ActiveLink.WiFi;
-            await ApplyActiveLinkAsync(active, ethernetAdapter, wifiAdapter);
-            UpdateStatus($"Monitoring started on {(active == ActiveLink.Ethernet ? "Ethernet" : "Wi-Fi")}.");
+            bool onPrimary = IsAdapterUp(primary.Adapter);
+            await ApplyPreferredLinkAsync(onPrimary ? primary : backup, onPrimary ? backup : primary);
+            UpdateStatus($"Monitoring started on {(onPrimary ? primary : backup).Label} (primary: {primary.Label}, backup: {backup.Label}).");
 
             try
             {
@@ -159,60 +179,60 @@ namespace NetPulse
                     {
                         var target = await ResolveIPv4Async(server, token);
 
-                        // Ethernet is always probed from its own address, even while Wi-Fi carries the traffic.
-                        bool isEthernetUp = IsAdapterUp(ethernetAdapter);
-                        var ethernetPing = isEthernetUp
-                            ? await PingFromAdapterAsync(target, ethernetAdapter, timeout)
+                        // The primary is always probed from its own address, even while the backup carries the traffic.
+                        bool isPrimaryUp = IsAdapterUp(primary.Adapter);
+                        var primaryPing = isPrimaryUp
+                            ? await PingFromAdapterAsync(target, primary.Adapter, timeout)
                             : PingResult.Failed;
-                        bool isEthernetGood = ethernetPing.Success && ethernetPing.RoundtripTime <= threshold;
+                        bool isPrimaryGood = primaryPing.Success && primaryPing.RoundtripTime <= threshold;
 
-                        if (active == ActiveLink.Ethernet)
+                        if (onPrimary)
                         {
-                            if (isEthernetGood)
+                            if (isPrimaryGood)
                             {
                                 failureCount = 0;
-                                UpdateStatus($"Using Ethernet: {ethernetPing.RoundtripTime}ms");
+                                UpdateStatus($"Using {primary.Label}: {primaryPing.RoundtripTime}ms");
                             }
                             else
                             {
                                 // A downed adapter switches right away; a bad ping counts toward maxFailures.
-                                failureCount = isEthernetUp ? failureCount + 1 : maxFailures;
-                                UpdateStatus(isEthernetUp
-                                    ? $"Ethernet Issue ({failureCount}/{maxFailures}): {Format(ethernetPing)}"
-                                    : "Ethernet adapter is down.");
+                                failureCount = isPrimaryUp ? failureCount + 1 : maxFailures;
+                                UpdateStatus(isPrimaryUp
+                                    ? $"{primary.Label} Issue ({failureCount}/{maxFailures}): {Format(primaryPing)}"
+                                    : $"{primary.Label} adapter is down.");
 
                                 if (failureCount >= maxFailures)
                                 {
-                                    active = ActiveLink.WiFi;
-                                    await ApplyActiveLinkAsync(active, ethernetAdapter, wifiAdapter);
+                                    onPrimary = false;
+                                    await ApplyPreferredLinkAsync(backup, primary);
                                     failureCount = 0;
-                                    ethernetStableCount = 0;
-                                    UpdateStatus("Switched to Wi-Fi");
+                                    primaryStableCount = 0;
+                                    UpdateStatus($"Switched to {backup.Label}");
                                 }
                             }
                         }
                         else
                         {
-                            var wifiPing = await PingFromAdapterAsync(target, wifiAdapter, timeout);
-                            UpdateStatus($"Using Wi-Fi: Ping {Format(wifiPing)}");
+                            var backupPing = await PingFromAdapterAsync(target, backup.Adapter, timeout);
+                            UpdateStatus($"Using {backup.Label}: Ping {Format(backupPing)}");
 
-                            if (isEthernetGood)
+                            if (isPrimaryGood)
                             {
-                                ethernetStableCount++;
-                                UpdateStatus($"Ethernet Check ({ethernetStableCount}/{MaxStableChecks}): {ethernetPing.RoundtripTime}ms");
-                                if (ethernetStableCount >= MaxStableChecks)
+                                primaryStableCount++;
+                                UpdateStatus($"{primary.Label} Check ({primaryStableCount}/{MaxStableChecks}): {primaryPing.RoundtripTime}ms");
+                                if (primaryStableCount >= MaxStableChecks)
                                 {
-                                    active = ActiveLink.Ethernet;
-                                    await ApplyActiveLinkAsync(active, ethernetAdapter, wifiAdapter);
-                                    ethernetStableCount = 0;
+                                    onPrimary = true;
+                                    await ApplyPreferredLinkAsync(primary, backup);
+                                    primaryStableCount = 0;
                                     failureCount = 0;
-                                    UpdateStatus("Switched to Ethernet");
+                                    UpdateStatus($"Switched to {primary.Label}");
                                 }
                             }
                             else
                             {
-                                ethernetStableCount = 0;
-                                UpdateStatus(isEthernetUp ? $"Ethernet is: {Format(ethernetPing)}" : "Ethernet adapter is down.");
+                                primaryStableCount = 0;
+                                UpdateStatus(isPrimaryUp ? $"{primary.Label} is: {Format(primaryPing)}" : $"{primary.Label} adapter is down.");
                             }
                         }
                     }
@@ -238,7 +258,7 @@ namespace NetPulse
             }
             finally
             {
-                await RestoreAutomaticMetricsAsync(ethernetAdapter, wifiAdapter);
+                await RestoreAutomaticMetricsAsync(primary.Adapter, backup.Adapter);
             }
         }
 
@@ -300,20 +320,16 @@ namespace NetPulse
 
         // Steers traffic by route priority instead of disabling adapters, so the idle link
         // stays connected and can still be probed.
-        private Task ApplyActiveLinkAsync(ActiveLink active, string ethernetAdapter, string wifiAdapter)
-        {
-            string preferred = active == ActiveLink.Ethernet ? ethernetAdapter : wifiAdapter;
-            string fallback = active == ActiveLink.Ethernet ? wifiAdapter : ethernetAdapter;
-            return RunPowerShellAsync(
-                $"Set-NetIPInterface -InterfaceAlias {Quote(preferred)} -InterfaceMetric {PreferredMetric}; " +
-                $"Set-NetIPInterface -InterfaceAlias {Quote(fallback)} -InterfaceMetric {FallbackMetric}",
-                "set adapter priority");
-        }
-
-        private Task RestoreAutomaticMetricsAsync(string ethernetAdapter, string wifiAdapter) =>
+        private Task ApplyPreferredLinkAsync(Link preferred, Link fallback) =>
             RunPowerShellAsync(
-                $"Set-NetIPInterface -InterfaceAlias {Quote(ethernetAdapter)} -AutomaticMetric Enabled; " +
-                $"Set-NetIPInterface -InterfaceAlias {Quote(wifiAdapter)} -AutomaticMetric Enabled",
+                $"Set-NetIPInterface -InterfaceAlias {Quote(preferred.Adapter)} -InterfaceMetric {PreferredMetric}; " +
+                $"Set-NetIPInterface -InterfaceAlias {Quote(fallback.Adapter)} -InterfaceMetric {FallbackMetric}",
+                "set adapter priority");
+
+        private Task RestoreAutomaticMetricsAsync(string firstAdapter, string secondAdapter) =>
+            RunPowerShellAsync(
+                $"Set-NetIPInterface -InterfaceAlias {Quote(firstAdapter)} -AutomaticMetric Enabled; " +
+                $"Set-NetIPInterface -InterfaceAlias {Quote(secondAdapter)} -AutomaticMetric Enabled",
                 "restore automatic adapter priority");
 
         private static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
@@ -375,11 +391,8 @@ namespace NetPulse
         }
     }
 
-    internal enum ActiveLink
-    {
-        Ethernet,
-        WiFi
-    }
+    // One connection's role in monitoring: the Windows adapter name plus the label shown in the log.
+    internal sealed record Link(string Adapter, string Label);
 
     internal sealed record AdapterItem(string Name, string Display)
     {

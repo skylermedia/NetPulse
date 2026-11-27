@@ -15,6 +15,8 @@
         private System.Windows.Forms.ComboBox ethernetComboBox;
         private System.Windows.Forms.Label wifiLabel;
         private System.Windows.Forms.ComboBox wifiComboBox;
+        private System.Windows.Forms.Label primaryLabel;
+        private System.Windows.Forms.ComboBox primaryComboBox;
         private System.Windows.Forms.Button startButton;
         private System.Windows.Forms.Button stopButton;
         private System.Windows.Forms.TextBox statusTextBox;
@@ -42,6 +44,8 @@
             this.ethernetComboBox = new System.Windows.Forms.ComboBox();
             this.wifiLabel = new System.Windows.Forms.Label();
             this.wifiComboBox = new System.Windows.Forms.ComboBox();
+            this.primaryLabel = new System.Windows.Forms.Label();
+            this.primaryComboBox = new System.Windows.Forms.ComboBox();
             this.startButton = new System.Windows.Forms.Button();
             this.stopButton = new System.Windows.Forms.Button();
             this.statusTextBox = new System.Windows.Forms.TextBox();
@@ -182,13 +186,37 @@
             this.wifiComboBox.TabIndex = 11;
             this.wifiComboBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
             this.wifiComboBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
-            // 
+            //
+            // primaryLabel
+            //
+            this.primaryLabel.AutoSize = true;
+            this.primaryLabel.Location = new System.Drawing.Point(20, 260);
+            this.primaryLabel.Name = "primaryLabel";
+            this.primaryLabel.Size = new System.Drawing.Size(130, 20);
+            this.primaryLabel.TabIndex = 12;
+            this.primaryLabel.Text = "Primary Connection:";
+            this.primaryLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
+            this.primaryLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
+            //
+            // primaryComboBox
+            //
+            this.primaryComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.primaryComboBox.FormattingEnabled = true;
+            this.primaryComboBox.Items.AddRange(new object[] { "Ethernet (Wi-Fi as backup)", "Wi-Fi (Ethernet as backup)" });
+            this.primaryComboBox.Location = new System.Drawing.Point(160, 257);
+            this.primaryComboBox.Name = "primaryComboBox";
+            this.primaryComboBox.Size = new System.Drawing.Size(250, 28);
+            this.primaryComboBox.SelectedIndex = 0;
+            this.primaryComboBox.TabIndex = 13;
+            this.primaryComboBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
+            this.primaryComboBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
+            //
             // startButton
-            // 
-            this.startButton.Location = new System.Drawing.Point(20, 260);
+            //
+            this.startButton.Location = new System.Drawing.Point(20, 300);
             this.startButton.Name = "startButton";
             this.startButton.Size = new System.Drawing.Size(180, 40);
-            this.startButton.TabIndex = 12;
+            this.startButton.TabIndex = 14;
             this.startButton.Text = "Start Monitoring";
             this.startButton.UseVisualStyleBackColor = true;
             this.startButton.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
@@ -198,10 +226,10 @@
             // stopButton
             // 
             this.stopButton.Enabled = false;
-            this.stopButton.Location = new System.Drawing.Point(210, 260);
+            this.stopButton.Location = new System.Drawing.Point(210, 300);
             this.stopButton.Name = "stopButton";
             this.stopButton.Size = new System.Drawing.Size(180, 40);
-            this.stopButton.TabIndex = 13;
+            this.stopButton.TabIndex = 15;
             this.stopButton.Text = "Stop Monitoring";
             this.stopButton.UseVisualStyleBackColor = true;
             this.stopButton.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
@@ -210,13 +238,13 @@
             // 
             // statusTextBox
             // 
-            this.statusTextBox.Location = new System.Drawing.Point(20, 310);
+            this.statusTextBox.Location = new System.Drawing.Point(20, 350);
             this.statusTextBox.Multiline = true;
             this.statusTextBox.Name = "statusTextBox";
             this.statusTextBox.ReadOnly = true;
             this.statusTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             this.statusTextBox.Size = new System.Drawing.Size(480, 150);
-            this.statusTextBox.TabIndex = 14;
+            this.statusTextBox.TabIndex = 16;
             this.statusTextBox.Text = "Status: Idle";
             this.statusTextBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
             this.statusTextBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Bottom;
@@ -226,11 +254,13 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 20F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.AutoSize = false;
-            this.ClientSize = new System.Drawing.Size(520, 480);
+            this.ClientSize = new System.Drawing.Size(520, 520);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.Controls.Add(this.statusTextBox);
             this.Controls.Add(this.stopButton);
             this.Controls.Add(this.startButton);
+            this.Controls.Add(this.primaryComboBox);
+            this.Controls.Add(this.primaryLabel);
             this.Controls.Add(this.wifiComboBox);
             this.Controls.Add(this.wifiLabel);
             this.Controls.Add(this.ethernetComboBox);
