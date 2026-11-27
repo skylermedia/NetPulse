@@ -1,25 +1,34 @@
 using System;
 using System.Diagnostics;
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using System.Collections.Generic;
 using System.Linq;
 
 namespace NetPulse
 {
     public partial class Form1 : Form
     {
-        private CancellationTokenSource cancellationTokenSource;
-        private bool isMonitoring = false;
+        // Lower metric = preferred route. The active link gets PreferredMetric, the other FallbackMetric.
+        private const int PreferredMetric = 5;
+        private const int FallbackMetric = 50;
+        private const int MaxStableChecks = 3;
+
+        private CancellationTokenSource? cancellationTokenSource;
+        private Task? monitorTask;
+        private bool closeAfterStop;
 
         public Form1()
         {
             InitializeComponent();
+            FormClosing += Form1_FormClosing;
         }
 
-        private void Form1_Load(object sender, EventArgs e)
+        private void Form1_Load(object? sender, EventArgs e)
         {
             PopulateNetworkAdapters();
         }
@@ -28,30 +37,27 @@ namespace NetPulse
         {
             try
             {
-                var adapters = NetworkInterface.GetAllNetworkInterfaces()
-                    .Select(ni => new { Name = ni.Name, Description = ni.Description, Status = ni.OperationalStatus })
-                    .ToList();
-
                 ethernetComboBox.Items.Clear();
                 wifiComboBox.Items.Clear();
 
-                foreach (var adapter in adapters)
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
-                    string display = $"{adapter.Name} ({adapter.Status})";
-                    if (adapter.Description.ToLower().Contains("ethernet") || adapter.Name.ToLower().Contains("ethernet"))
+                    var item = new AdapterItem(ni.Name, $"{ni.Name} ({ni.OperationalStatus})");
+                    string name = ni.Name.ToLowerInvariant();
+                    string description = ni.Description.ToLowerInvariant();
+
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet || name.Contains("ethernet") || description.Contains("ethernet"))
                     {
-                        ethernetComboBox.Items.Add(new { Display = display, Name = adapter.Name });
+                        ethernetComboBox.Items.Add(item);
                     }
-                    if (adapter.Description.ToLower().Contains("wi-fi") || adapter.Description.ToLower().Contains("wireless") || adapter.Name.ToLower().Contains("wi-fi"))
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 || name.Contains("wi-fi") || description.Contains("wi-fi") || description.Contains("wireless"))
                     {
-                        wifiComboBox.Items.Add(new { Display = display, Name = adapter.Name });
+                        wifiComboBox.Items.Add(item);
                     }
                 }
 
-                ethernetComboBox.DisplayMember = "Display";
-                ethernetComboBox.ValueMember = "Name";
-                wifiComboBox.DisplayMember = "Display";
-                wifiComboBox.ValueMember = "Name";
+                ethernetComboBox.DisplayMember = nameof(AdapterItem.Display);
+                wifiComboBox.DisplayMember = nameof(AdapterItem.Display);
 
                 if (ethernetComboBox.Items.Count > 0) ethernetComboBox.SelectedIndex = 0;
                 if (wifiComboBox.Items.Count > 0) wifiComboBox.SelectedIndex = 0;
@@ -62,146 +68,225 @@ namespace NetPulse
             }
         }
 
-        private async void StartButton_Click(object sender, EventArgs e)
+        private async void StartButton_Click(object? sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(serverTextBox.Text) || ethernetComboBox.SelectedItem == null || wifiComboBox.SelectedItem == null)
+            if (string.IsNullOrWhiteSpace(serverTextBox.Text)
+                || ethernetComboBox.SelectedItem is not AdapterItem ethernet
+                || wifiComboBox.SelectedItem is not AdapterItem wifi)
             {
                 UpdateStatus("Please fill all fields.");
+                return;
+            }
+            if (ethernet.Name.Equals(wifi.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateStatus("Pick two different adapters.");
                 return;
             }
 
             startButton.Enabled = false;
             stopButton.Enabled = true;
-            isMonitoring = true;
-            cancellationTokenSource = new CancellationTokenSource();
+            var cts = new CancellationTokenSource();
+            cancellationTokenSource = cts;
 
-            await MonitorNetworkAsync(
-                serverTextBox.Text,
-                (int)thresholdNumeric.Value,
-                (int)intervalNumeric.Value,
-                (int)failuresNumeric.Value,
-                (ethernetComboBox.SelectedItem as dynamic).Name,
-                (wifiComboBox.SelectedItem as dynamic).Name,
-                cancellationTokenSource.Token
-            );
-        }
-
-        private void StopButton_Click(object sender, EventArgs e)
-        {
-            if (isMonitoring)
+            try
             {
-                cancellationTokenSource?.Cancel();
-                isMonitoring = false;
+                monitorTask = MonitorNetworkAsync(
+                    serverTextBox.Text.Trim(),
+                    (int)thresholdNumeric.Value,
+                    (int)intervalNumeric.Value,
+                    (int)failuresNumeric.Value,
+                    ethernet.Name,
+                    wifi.Name,
+                    cts.Token);
+                await monitorTask;
+            }
+            catch (Exception ex)
+            {
+                UpdateStatus($"Error: {ex.Message}");
+            }
+            finally
+            {
+                cts.Dispose();
+                cancellationTokenSource = null;
+                monitorTask = null;
                 startButton.Enabled = true;
                 stopButton.Enabled = false;
-                UpdateStatus("Monitoring Stopped.");
+                UpdateStatus("Monitoring stopped.");
+            }
+
+            if (closeAfterStop)
+            {
+                Close();
+            }
+        }
+
+        private void StopButton_Click(object? sender, EventArgs e)
+        {
+            if (cancellationTokenSource != null && !cancellationTokenSource.IsCancellationRequested)
+            {
+                stopButton.Enabled = false;
+                UpdateStatus("Stopping...");
+                cancellationTokenSource.Cancel();
+            }
+        }
+
+        private void Form1_FormClosing(object? sender, FormClosingEventArgs e)
+        {
+            // Let the monitor loop restore the adapter metrics before the window goes away.
+            if (monitorTask != null)
+            {
+                e.Cancel = true;
+                closeAfterStop = true;
+                cancellationTokenSource?.Cancel();
             }
         }
 
         private async Task MonitorNetworkAsync(string server, int threshold, int interval, int maxFailures, string ethernetAdapter, string wifiAdapter, CancellationToken token)
         {
+            int timeout = Math.Max(1000, threshold * 2);
             int failureCount = 0;
             int ethernetStableCount = 0;
-            const int maxStableChecks = 3;
 
-            while (!token.IsCancellationRequested)
+            var active = IsAdapterUp(ethernetAdapter) ? ActiveLink.Ethernet : ActiveLink.WiFi;
+            await ApplyActiveLinkAsync(active, ethernetAdapter, wifiAdapter);
+            UpdateStatus($"Monitoring started on {(active == ActiveLink.Ethernet ? "Ethernet" : "Wi-Fi")}.");
+
+            try
             {
-                try
+                while (!token.IsCancellationRequested)
                 {
-                    bool isEthernetUp = IsAdapterUp(ethernetAdapter);
-
-                    if (isEthernetUp)
+                    try
                     {
-                        var pingResult = await PingServerAsync(server);
-                        if (pingResult.Success && pingResult.RoundtripTime <= threshold)
+                        var target = await ResolveIPv4Async(server, token);
+
+                        // Ethernet is always probed from its own address, even while Wi-Fi carries the traffic.
+                        bool isEthernetUp = IsAdapterUp(ethernetAdapter);
+                        var ethernetPing = isEthernetUp
+                            ? await PingFromAdapterAsync(target, ethernetAdapter, timeout)
+                            : PingResult.Failed;
+                        bool isEthernetGood = ethernetPing.Success && ethernetPing.RoundtripTime <= threshold;
+
+                        if (active == ActiveLink.Ethernet)
                         {
-                            // Ethernet is stable
-                            await SetAdapterStateAsync(ethernetAdapter, true);
-                            await SetAdapterStateAsync(wifiAdapter, false);
-                            failureCount = 0;
-                            ethernetStableCount = 0;
-                            UpdateStatus($"Using Ethernet: {pingResult.RoundtripTime}ms");
+                            if (isEthernetGood)
+                            {
+                                failureCount = 0;
+                                UpdateStatus($"Using Ethernet: {ethernetPing.RoundtripTime}ms");
+                            }
+                            else
+                            {
+                                // A downed adapter switches right away; a bad ping counts toward maxFailures.
+                                failureCount = isEthernetUp ? failureCount + 1 : maxFailures;
+                                UpdateStatus(isEthernetUp
+                                    ? $"Ethernet Issue ({failureCount}/{maxFailures}): {Format(ethernetPing)}"
+                                    : "Ethernet adapter is down.");
+
+                                if (failureCount >= maxFailures)
+                                {
+                                    active = ActiveLink.WiFi;
+                                    await ApplyActiveLinkAsync(active, ethernetAdapter, wifiAdapter);
+                                    failureCount = 0;
+                                    ethernetStableCount = 0;
+                                    UpdateStatus("Switched to Wi-Fi");
+                                }
+                            }
                         }
                         else
                         {
-                            // Ethernet ping is high or failed
-                            failureCount++;
-                            UpdateStatus($"Ethernet Issue: ({failureCount}/{maxFailures}): {(pingResult.Success ? pingResult.RoundtripTime.ToString() : "N/A")}ms");
-                            if (failureCount >= maxFailures)
-                            {
-                                await SetAdapterStateAsync(ethernetAdapter, false);
-                                await SetAdapterStateAsync(wifiAdapter, true);
-                                UpdateStatus("Switched to Wi-Fi");
-                                failureCount = 0;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // Ethernet is down, use Wi-Fi
-                        await SetAdapterStateAsync(wifiAdapter, true);
-                        var wifiPing = await PingServerAsync(server);
-                        string wifiPingStatus = wifiPing.Success ? $"{wifiPing.RoundtripTime}ms" : "N/A";
-                        UpdateStatus($"Using Wi-Fi: Ping {wifiPingStatus}");
+                            var wifiPing = await PingFromAdapterAsync(target, wifiAdapter, timeout);
+                            UpdateStatus($"Using Wi-Fi: Ping {Format(wifiPing)}");
 
-                        // Check if Ethernet is stable to revert
-                        bool ethernetCheckUp = IsAdapterUp(ethernetAdapter);
-                        if (ethernetCheckUp)
-                        {
-                            var ethernetPing = await PingServerAsync(server);
-                            if (ethernetPing.Success && ethernetPing.RoundtripTime <= threshold)
+                            if (isEthernetGood)
                             {
                                 ethernetStableCount++;
-                                UpdateStatus($"Ethernet Check ({ethernetStableCount}/{maxStableChecks}): {ethernetPing.RoundtripTime}ms");
-                                if (ethernetStableCount >= maxStableChecks)
+                                UpdateStatus($"Ethernet Check ({ethernetStableCount}/{MaxStableChecks}): {ethernetPing.RoundtripTime}ms");
+                                if (ethernetStableCount >= MaxStableChecks)
                                 {
-                                    await SetAdapterStateAsync(ethernetAdapter, true);
-                                    await SetAdapterStateAsync(wifiAdapter, false);
-                                    UpdateStatus("Switched to Ethernet");
+                                    active = ActiveLink.Ethernet;
+                                    await ApplyActiveLinkAsync(active, ethernetAdapter, wifiAdapter);
                                     ethernetStableCount = 0;
                                     failureCount = 0;
+                                    UpdateStatus("Switched to Ethernet");
                                 }
                             }
                             else
                             {
                                 ethernetStableCount = 0;
-                                UpdateStatus($"Ethernet is: {(ethernetPing.Success ? ethernetPing.RoundtripTime.ToString() : "N/A")}ms");
+                                UpdateStatus(isEthernetUp ? $"Ethernet is: {Format(ethernetPing)}" : "Ethernet adapter is down.");
                             }
                         }
                     }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        UpdateStatus($"Error: {ex.Message}");
+                    }
 
-                    await Task.Delay(interval * 2000, token);
+                    // Always wait between checks, including after an error, so failures can't spin the loop.
+                    try
+                    {
+                        await Task.Delay(interval * 1000, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                 }
-                catch (Exception ex)
-                {
-                    UpdateStatus($"Error: {ex.Message}");
-                }
+            }
+            finally
+            {
+                await RestoreAutomaticMetricsAsync(ethernetAdapter, wifiAdapter);
             }
         }
 
-        private async Task<PingReply> PingServerAsync(string server)
+        private static async Task<IPAddress> ResolveIPv4Async(string server, CancellationToken token)
+        {
+            if (IPAddress.TryParse(server, out var literal))
+            {
+                return literal.AddressFamily == AddressFamily.InterNetwork
+                    ? literal
+                    : throw new InvalidOperationException("Only IPv4 servers are supported.");
+            }
+
+            var addresses = await Dns.GetHostAddressesAsync(server, AddressFamily.InterNetwork, token);
+            return addresses.FirstOrDefault()
+                ?? throw new InvalidOperationException($"No IPv4 address found for {server}.");
+        }
+
+        private static async Task<PingResult> PingFromAdapterAsync(IPAddress target, string adapterName, int timeout)
+        {
+            var source = GetAdapterIPv4(adapterName);
+            if (source == null)
+            {
+                return PingResult.Failed;
+            }
+            return await Task.Run(() => IcmpPing.Send(source, target, timeout));
+        }
+
+        private static IPAddress? GetAdapterIPv4(string adapterName)
         {
             try
             {
-                using (var ping = new Ping())
-                {
-                    var reply = await ping.SendPingAsync(server, 1000);
-                    return new PingReply(reply);
-                }
+                return FindAdapter(adapterName)?
+                    .GetIPProperties()
+                    .UnicastAddresses
+                    .Select(a => a.Address)
+                    .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
             }
-            catch (Exception)
+            catch
             {
-                return new PingReply(IPStatus.Unknown);
+                return null;
             }
         }
 
-        private bool IsAdapterUp(string adapterName)
+        private static bool IsAdapterUp(string adapterName)
         {
             try
             {
-                var adapter = NetworkInterface.GetAllNetworkInterfaces()
-                    .FirstOrDefault(ni => ni.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase));
-                return adapter != null && adapter.OperationalStatus == OperationalStatus.Up;
+                return FindAdapter(adapterName)?.OperationalStatus == OperationalStatus.Up;
             }
             catch
             {
@@ -209,40 +294,77 @@ namespace NetPulse
             }
         }
 
-        private async Task SetAdapterStateAsync(string adapterName, bool enable)
+        private static NetworkInterface? FindAdapter(string adapterName) =>
+            NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(ni => ni.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase));
+
+        // Steers traffic by route priority instead of disabling adapters, so the idle link
+        // stays connected and can still be probed.
+        private Task ApplyActiveLinkAsync(ActiveLink active, string ethernetAdapter, string wifiAdapter)
+        {
+            string preferred = active == ActiveLink.Ethernet ? ethernetAdapter : wifiAdapter;
+            string fallback = active == ActiveLink.Ethernet ? wifiAdapter : ethernetAdapter;
+            return RunPowerShellAsync(
+                $"Set-NetIPInterface -InterfaceAlias {Quote(preferred)} -InterfaceMetric {PreferredMetric}; " +
+                $"Set-NetIPInterface -InterfaceAlias {Quote(fallback)} -InterfaceMetric {FallbackMetric}",
+                "set adapter priority");
+        }
+
+        private Task RestoreAutomaticMetricsAsync(string ethernetAdapter, string wifiAdapter) =>
+            RunPowerShellAsync(
+                $"Set-NetIPInterface -InterfaceAlias {Quote(ethernetAdapter)} -AutomaticMetric Enabled; " +
+                $"Set-NetIPInterface -InterfaceAlias {Quote(wifiAdapter)} -AutomaticMetric Enabled",
+                "restore automatic adapter priority");
+
+        private static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
+
+        private async Task RunPowerShellAsync(string script, string action)
         {
             try
             {
-                var process = new Process
+                var startInfo = new ProcessStartInfo("powershell.exe")
                 {
-                    StartInfo = new ProcessStartInfo
-                    {
-                        FileName = "netsh",
-                        Arguments = $"interface set interface \"{adapterName}\" {(enable ? "enable" : "disable")}",
-                        UseShellExecute = true,
-                        Verb = "runas",
-                        CreateNoWindow = true,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    }
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
                 };
-                process.Start();
+                startInfo.ArgumentList.Add("-NoProfile");
+                startInfo.ArgumentList.Add("-NonInteractive");
+                startInfo.ArgumentList.Add("-Command");
+                startInfo.ArgumentList.Add("$ErrorActionPreference = 'Stop'; " + script);
+
+                using var process = Process.Start(startInfo)
+                    ?? throw new InvalidOperationException("Could not start PowerShell.");
+                var stdout = process.StandardOutput.ReadToEndAsync();
+                var stderr = process.StandardError.ReadToEndAsync();
                 await process.WaitForExitAsync();
+                await stdout;
+                string error = (await stderr).Trim();
+
                 if (process.ExitCode != 0)
                 {
-                    UpdateStatus($"Failed to {(enable ? "enable" : "disable")} {adapterName}");
+                    string firstLine = error.Split('\n').FirstOrDefault()?.Trim() ?? "";
+                    UpdateStatus($"Failed to {action}: {(firstLine.Length > 0 ? firstLine : $"exit code {process.ExitCode}")}");
                 }
             }
             catch (Exception ex)
             {
-                UpdateStatus($"Failed to {(enable ? "enable" : "disable")} {adapterName}: {ex.Message}");
+                UpdateStatus($"Failed to {action}: {ex.Message}");
             }
         }
 
+        private static string Format(PingResult ping) => ping.Success ? $"{ping.RoundtripTime}ms" : "N/A";
+
         private void UpdateStatus(string message)
         {
+            if (IsDisposed || statusTextBox.IsDisposed)
+            {
+                return;
+            }
             if (statusTextBox.InvokeRequired)
             {
-                statusTextBox.Invoke(new Action(() => UpdateStatus(message)));
+                statusTextBox.BeginInvoke(new Action(() => UpdateStatus(message)));
             }
             else
             {
@@ -253,21 +375,94 @@ namespace NetPulse
         }
     }
 
-    public class PingReply
+    internal enum ActiveLink
     {
-        public bool Success { get; }
-        public long RoundtripTime { get; }
+        Ethernet,
+        WiFi
+    }
 
-        public PingReply(IPStatus status)
+    internal sealed record AdapterItem(string Name, string Display)
+    {
+        public override string ToString() => Display;
+    }
+
+    internal readonly record struct PingResult(bool Success, long RoundtripTime)
+    {
+        public static PingResult Failed => new(false, 0);
+    }
+
+    // System.Net.NetworkInformation.Ping can't pick a source address, so it would follow whichever
+    // route Windows prefers. IcmpSendEcho2Ex sends from a specific local IP, which ties the ping
+    // to that adapter (Windows uses the strong host model for sends).
+    internal static class IcmpPing
+    {
+        private const int PayloadSize = 32;
+        private const int ReplyBufferSize = 256 + PayloadSize; // reply header + echoed data + room for an ICMP error
+        private static readonly IntPtr InvalidHandle = new(-1);
+
+        public static PingResult Send(IPAddress source, IPAddress destination, int timeoutMs)
         {
-            Success = status == IPStatus.Success;
-            RoundtripTime = 0;
+            IntPtr handle = IcmpCreateFile();
+            if (handle == InvalidHandle || handle == IntPtr.Zero)
+            {
+                return PingResult.Failed;
+            }
+
+            IntPtr request = Marshal.AllocHGlobal(PayloadSize);
+            IntPtr reply = Marshal.AllocHGlobal(ReplyBufferSize);
+            try
+            {
+                for (int i = 0; i < PayloadSize; i++)
+                {
+                    Marshal.WriteByte(request, i, (byte)('a' + i % 23));
+                }
+
+                uint replies = IcmpSendEcho2Ex(
+                    handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
+                    ToIpAddr(source), ToIpAddr(destination),
+                    request, PayloadSize, IntPtr.Zero,
+                    reply, ReplyBufferSize, (uint)timeoutMs);
+                if (replies == 0)
+                {
+                    return PingResult.Failed;
+                }
+
+                // Status and RoundTripTime are the 2nd and 3rd ULONGs of the reply on both 32- and 64-bit.
+                uint status = (uint)Marshal.ReadInt32(reply, 4);
+                uint roundTrip = (uint)Marshal.ReadInt32(reply, 8);
+                return status == 0 ? new PingResult(true, roundTrip) : PingResult.Failed;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(request);
+                Marshal.FreeHGlobal(reply);
+                IcmpCloseHandle(handle);
+            }
         }
 
-        public PingReply(System.Net.NetworkInformation.PingReply reply)
-        {
-            Success = reply.Status == IPStatus.Success;
-            RoundtripTime = reply.RoundtripTime;
-        }
+        // IPAddr is the address in network byte order, which is exactly the byte layout GetAddressBytes returns.
+        private static uint ToIpAddr(IPAddress address) => BitConverter.ToUInt32(address.GetAddressBytes(), 0);
+
+        [DllImport("iphlpapi.dll", SetLastError = true)]
+        private static extern IntPtr IcmpCreateFile();
+
+        [DllImport("iphlpapi.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IcmpCloseHandle(IntPtr handle);
+
+        [DllImport("iphlpapi.dll", SetLastError = true)]
+        private static extern uint IcmpSendEcho2Ex(
+            IntPtr icmpHandle,
+            IntPtr eventHandle,
+            IntPtr apcRoutine,
+            IntPtr apcContext,
+            uint sourceAddress,
+            uint destinationAddress,
+            IntPtr requestData,
+            ushort requestSize,
+            IntPtr requestOptions,
+            IntPtr replyBuffer,
+            uint replySize,
+            uint timeout);
     }
 }

@@ -11,7 +11,7 @@
 - 📊 **Wi-Fi Ping Display**: Shows the current Wi-Fi ping when using the wireless connection.
 - 🔙 **Smart Revert**: Reverts to Ethernet after three consecutive stable pings.
 - 🖥️ **User-Friendly GUI**: Simple interface to configure server IP, ping threshold, check interval, max failures, and network adapters.
-- ⚙️ **Windows Integration**: Uses `netsh` to enable/disable network adapters seamlessly.
+- ⚙️ **Windows Integration**: Switches by changing adapter route priority (interface metrics), so both adapters stay connected and Ethernet keeps being tested while you're on Wi-Fi. Automatic metrics are restored when monitoring stops.
 - 📦 **Single-File Executable**: Distribute as a single, self-contained executable for easy sharing.
 
 ---
@@ -55,7 +55,7 @@ To run or build NetPulse, you’ll need:
 
 - **Windows 10 or later** 🪟: Required for Windows Forms and `netsh` commands.
 - **.NET 9.0 SDK** 💻: Download from dotnet.microsoft.com.
-- **Administrative Privileges** 🔑: Needed for `netsh` to manage network adapters.
+- **Administrative Privileges** 🔑: Needed to change adapter metrics. The app asks for elevation when it starts.
 
 ---
 
@@ -129,13 +129,19 @@ To distribute NetPulse as a single executable:
     dotnet build
     ```
 
-- **netsh Failures**:
+- **Adapter Switching Failures**:
 
   - Ensure `NetPulse.exe` is run as administrator.
-  - Verify adapter names:
+  - Verify adapter names and metrics:
+
+    ```powershell
+    Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceAlias, InterfaceMetric, AutomaticMetric
+    ```
+
+  - If an older NetPulse version left an adapter disabled, re-enable it (it won't appear in the dropdowns otherwise):
 
     ```cmd
-    netsh interface show interface
+    netsh interface set interface "Wi-Fi" enable
     ```
 
 - **GUI Text Issues**
