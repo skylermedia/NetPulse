@@ -231,6 +231,8 @@ namespace NetPulse
             ForeColor = Theme.Text;
             Padding = new Padding(10, 3, 10, 3);
             MinimumSize = new Size(0, 32);
+            // An "&" in the text (from AppText.txt) is shown as is, not as a keyboard accelerator.
+            UseMnemonic = false;
         }
 
         [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -293,7 +295,7 @@ namespace NetPulse
             }
             var textBounds = Rectangle.Inflate(ClientRectangle, -(int)(4 * scale), 0);
             TextRenderer.DrawText(g, Text, Font, textBounds, text,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
         private static Color Lighten(Color color, float amount) => Color.FromArgb(
@@ -449,7 +451,7 @@ namespace NetPulse
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.ResizeRedraw, true);
             Font = Theme.Wordmark;
-            Text = "NETPULSE";
+            Text = T("Dashboard.Wordmark");
             AutoSize = true;
         }
 

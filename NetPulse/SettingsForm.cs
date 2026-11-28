@@ -27,16 +27,16 @@ namespace NetPulse
         // Mode & server
         private readonly ChoiceCard gameModeCard = new()
         {
-            Title = "Game server",
-            Description = "Use your primary connection, and switch to a backup when the ping to your game server gets too high."
+            Title = T("Mode.GameTitle"),
+            Description = T("Mode.GameDescription")
         };
         private readonly ChoiceCard vpnModeCard = new()
         {
-            Title = "VPN",
-            Description = "Keep your VPN running over whichever connection is faster right now."
+            Title = T("Mode.VpnTitle"),
+            Description = T("Mode.VpnDescription")
         };
         private readonly TextBox serverTextBox = new();
-        private readonly RoundButton presetsButton = new() { Text = "Presets  ▾", AutoSize = true };
+        private readonly RoundButton presetsButton = new() { Text = T("Mode.Presets"), AutoSize = true };
         private readonly TextBox testAddressTextBox = new() { PlaceholderText = "1.1.1.1" };
         private Control[] serverSection = Array.Empty<Control>();
         private Control[] vpnSection = Array.Empty<Control>();
@@ -53,18 +53,18 @@ namespace NetPulse
         private readonly NumericUpDown returnMarginNumeric = Numeric(0, 500);
         private readonly NumericUpDown intervalNumeric = Numeric(0, 60);
         private readonly NumericUpDown pingsNumeric = Numeric(1, 5);
-        private readonly ComboBox methodCombo = Combo("ICMP ping", "TCP connect");
+        private readonly ComboBox methodCombo = Combo(T("Switching.MethodIcmp"), T("Switching.MethodTcp"));
         private readonly NumericUpDown portNumeric = Numeric(1, 65535);
         private (Label Title, Label? Description) thresholdRow, failuresRow, marginRow;
         private Control[] switchBackSection = Array.Empty<Control>();
 
         // Startup & games
         private readonly ToggleSwitch startupToggle = new();
-        private readonly ComboBox startupViewCombo = Combo("The dashboard", "The tray only", "The mini strip");
+        private readonly ComboBox startupViewCombo = Combo(T("Startup.OpenDashboard"), T("Startup.OpenTray"), T("Startup.OpenMini"));
         private readonly ToggleSwitch monitorOnLaunchToggle = new();
         private readonly ToggleSwitch gamesToggle = new();
         private readonly TextBox gamesTextBox = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Height = 84 };
-        private readonly RoundButton addGameButton = new() { Text = "Add a running app  ▾", AutoSize = true };
+        private readonly RoundButton addGameButton = new() { Text = T("Startup.AddRunningApp"), AutoSize = true };
 
         // Mini strip & shortcuts
         private readonly NumericUpDown opacityNumeric = Numeric(20, 100);
@@ -94,7 +94,7 @@ namespace NetPulse
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "NetPulse Settings";
+            Text = T("SettingsWindow.Title");
             ClientSize = new Size(800, 620);
             MinimumSize = new Size(700, 480);
             StartPosition = FormStartPosition.CenterParent;
@@ -150,12 +150,12 @@ namespace NetPulse
             var sidebar = new Panel { Dock = DockStyle.Left, Width = 210, BackColor = Theme.Surface, Padding = new Padding(12, 16, 12, 12) };
             nav.Dock = DockStyle.Fill;
             nav.BackColor = Theme.Surface;
-            nav.Add("Mode & server", "");
-            nav.Add("Connections", "");
-            nav.Add("Switching", "");
-            nav.Add("Startup & games", "");
-            nav.Add("Mini strip & keys", "");
-            nav.Add("Log", "");
+            nav.Add(T("SettingsWindow.NavMode"), "");
+            nav.Add(T("SettingsWindow.NavConnections"), "");
+            nav.Add(T("SettingsWindow.NavSwitching"), "");
+            nav.Add(T("SettingsWindow.NavStartup"), "");
+            nav.Add(T("SettingsWindow.NavMini"), "");
+            nav.Add(T("SettingsWindow.NavLog"), "");
             var logo = new LogoTitle { Dock = DockStyle.Top, Mark = 24, Height = 34, Margin = new Padding(0) };
             var logoGap = new Panel { Dock = DockStyle.Top, Height = 14, BackColor = Theme.Surface };
             sidebar.Controls.Add(nav);
@@ -173,12 +173,12 @@ namespace NetPulse
                 Padding = new Padding(16, 10, 16, 12),
                 WrapContents = false
             };
-            var cancelButton = new RoundButton { Text = "Cancel", AutoSize = true, MinimumSize = new Size(90, 34), DialogResult = DialogResult.Cancel, Margin = new Padding(8, 0, 0, 0) };
-            var saveButton = new RoundButton { Text = "Save", AutoSize = true, MinimumSize = new Size(90, 34), Margin = new Padding(8, 0, 0, 0) };
+            var cancelButton = new RoundButton { Text = T("Common.Cancel"), AutoSize = true, MinimumSize = new Size(90, 34), DialogResult = DialogResult.Cancel, Margin = new Padding(8, 0, 0, 0) };
+            var saveButton = new RoundButton { Text = T("Common.Save"), AutoSize = true, MinimumSize = new Size(90, 34), Margin = new Padding(8, 0, 0, 0) };
             saveButton.Click += (_, _) => Accept(restart: false);
             if (monitoring)
             {
-                var restartButton = new RoundButton { Text = "Save && restart monitoring", AutoSize = true, MinimumSize = new Size(90, 34), Kind = ButtonKind.Primary, Margin = new Padding(8, 0, 0, 0) };
+                var restartButton = new RoundButton { Text = T("SettingsWindow.SaveRestart"), AutoSize = true, MinimumSize = new Size(90, 34), Kind = ButtonKind.Primary, Margin = new Padding(8, 0, 0, 0) };
                 restartButton.Click += (_, _) => Accept(restart: true);
                 footer.Controls.Add(restartButton);
                 AcceptButton = restartButton;
@@ -207,7 +207,8 @@ namespace NetPulse
             banner.Padding = new Padding(12, 0, 12, 0);
             banner.Controls.Add(new Label
             {
-                Text = "Monitoring is on. Changes on this page apply when it restarts.",
+                Text = T("SettingsWindow.RestartBanner"),
+                UseMnemonic = false,
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = Theme.Warn,
@@ -234,14 +235,14 @@ namespace NetPulse
 
         private void ShowPage(SettingsPage page)
         {
-            pageTitle.Text = nav.SelectedIndex switch
+            pageTitle.Text = page switch
             {
-                0 => "Mode & server",
-                1 => "Connections",
-                2 => "Switching",
-                3 => "Startup & games",
-                4 => "Mini strip & shortcuts",
-                _ => "Log"
+                SettingsPage.Mode => T("SettingsWindow.TitleMode"),
+                SettingsPage.Connections => T("SettingsWindow.TitleConnections"),
+                SettingsPage.Switching => T("SettingsWindow.TitleSwitching"),
+                SettingsPage.Startup => T("SettingsWindow.TitleStartup"),
+                SettingsPage.MiniStrip => T("SettingsWindow.TitleMini"),
+                _ => T("SettingsWindow.TitleLog")
             };
             banner.Visible = monitoring && AppliesOnRestart.Contains(page);
             for (int i = 0; i < pages.Count; i++)
@@ -257,7 +258,7 @@ namespace NetPulse
         {
             // Mode & server
             var mode = NewPage();
-            Heading(mode, "What should NetPulse do?", first: true);
+            Heading(mode, T("Mode.Heading"), first: true);
             var choices = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -278,7 +279,7 @@ namespace NetPulse
             choices.Controls.Add(vpnModeCard, 1, 0);
             mode.Controls.Add(choices);
 
-            var serverHeading = Heading(mode, "Game server");
+            var serverHeading = Heading(mode, T("Mode.ServerHeading"));
             var serverCard = Card(mode);
             var serverRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1, BackColor = Theme.Surface, Margin = new Padding(0) };
             serverRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -289,37 +290,31 @@ namespace NetPulse
             presetsButton.Margin = new Padding(0);
             serverRow.Controls.Add(serverTextBox, 0, 0);
             serverRow.Controls.Add(presetsButton, 1, 0);
-            serverCard.AddSetting("Server to ping",
-                "A host name or IP address. List several, separated by commas, and each check uses their median. " +
-                "Presets has Epic Games' regional servers and public DNS.", serverRow, stacked: true);
+            serverCard.AddSetting(T("Mode.ServerTitle"), T("Mode.ServerDescription"), serverRow, stacked: true);
             serverSection = new Control[] { serverHeading, serverCard };
 
-            var vpnHeading = Heading(mode, "VPN test address");
+            var vpnHeading = Heading(mode, T("Mode.VpnHeading"));
             var vpnCard = Card(mode);
             testAddressTextBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            vpnCard.AddSetting("Address to ping outside the VPN",
-                "An IP address excluded from your VPN (in ProtonVPN: Split tunneling → IP addresses). Every connection pings it " +
-                "directly, which shows how fast each one is. List several, separated by commas.", testAddressTextBox, stacked: true);
+            vpnCard.AddSetting(T("Mode.VpnAddressTitle"), T("Mode.VpnAddressDescription"), testAddressTextBox, stacked: true);
             vpnSection = new Control[] { vpnHeading, vpnCard };
 
             // Connections
             var connections = NewPage();
-            Heading(connections, "Your connections", first: true);
+            Heading(connections, T("Connections.Heading"), first: true);
             var linksCard = Card(connections);
             linkEditor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            linksCard.AddSetting("In order of preference",
-                "The first is your primary. The others are backups, used in this order. Naming them is optional " +
-                "(for example \"Phone\" for a USB tether).", linkEditor, stacked: true);
+            linksCard.AddSetting(T("Connections.ListTitle"), T("Connections.ListDescription"), linkEditor, stacked: true);
 
-            Heading(connections, "Show more adapter types");
+            Heading(connections, T("Connections.TypesHeading"));
             var typesCard = Card(connections);
             foreach (var (category, label) in new[]
                      {
-                         (AdapterCategory.VirtualMachine, "Virtual machine"),
-                         (AdapterCategory.Vpn, "VPN"),
-                         (AdapterCategory.Bluetooth, "Bluetooth"),
-                         (AdapterCategory.WifiDirect, "Wi-Fi Direct"),
-                         (AdapterCategory.Other, "Other")
+                         (AdapterCategory.VirtualMachine, T("Connections.TypeVirtualMachine")),
+                         (AdapterCategory.Vpn, T("Connections.TypeVpn")),
+                         (AdapterCategory.Bluetooth, T("Connections.TypeBluetooth")),
+                         (AdapterCategory.WifiDirect, T("Connections.TypeWifiDirect")),
+                         (AdapterCategory.Other, T("Connections.TypeOther"))
                      })
             {
                 var toggle = new ToggleSwitch();
@@ -327,45 +322,40 @@ namespace NetPulse
                 var (title, _) = typesCard.AddSetting(label, null, toggle);
                 adapterTypes.Add((category, label, toggle, title));
             }
-            Note(connections, "Only real Ethernet and Wi-Fi adapters are listed unless you turn these on. " +
-                              "The number is how many of each this PC has.");
+            Note(connections, T("Connections.TypesNote"));
 
             // Switching
             var switching = NewPage();
-            Heading(switching, "When to switch", first: true);
+            Heading(switching, T("Switching.WhenHeading"), first: true);
             var whenCard = Card(switching);
-            thresholdRow = whenCard.AddSetting("Ping threshold (ms)", "", thresholdNumeric);
-            failuresRow = whenCard.AddSetting("Bad checks before switching", "", failuresNumeric);
-            marginRow = whenCard.AddSetting("Margin (ms)", "", marginNumeric);
+            thresholdRow = whenCard.AddSetting(T("Switching.ThresholdTitle"), "", thresholdNumeric);
+            failuresRow = whenCard.AddSetting(T("Switching.FailuresTitle"), "", failuresNumeric);
+            marginRow = whenCard.AddSetting(T("Switching.MarginTitle"), "", marginNumeric);
 
-            var backHeading = Heading(switching, "Switching back to a better connection");
+            var backHeading = Heading(switching, T("Switching.BackHeading"));
             var backCard = Card(switching);
-            backCard.AddSetting("Good checks before switching back",
-                "How many good checks in a row a higher-ranked connection needs before it takes back over.", stableNumeric);
-            backCard.AddSetting("Switch-back margin (ms)",
-                "How far under the threshold those checks must be, so a connection hovering at the limit doesn't flip back and forth.", returnMarginNumeric);
+            backCard.AddSetting(T("Switching.StableTitle"), T("Switching.StableDescription"), stableNumeric);
+            backCard.AddSetting(T("Switching.ReturnMarginTitle"), T("Switching.ReturnMarginDescription"), returnMarginNumeric);
             switchBackSection = new Control[] { backHeading, backCard };
 
-            Heading(switching, "How each check works");
+            Heading(switching, T("Switching.CheckHeading"));
             var checkCard = Card(switching);
-            checkCard.AddSetting("Check every (seconds)", "As often as every 0.25 seconds.", intervalNumeric);
-            checkCard.AddSetting("Pings per check",
-                "Several pings per check use the median, so one stray spike or drop doesn't count.", pingsNumeric);
-            checkCard.AddSetting("Test with", "TCP connect is for servers that ignore pings.", methodCombo);
-            checkCard.AddSetting("TCP port", "The port TCP connect times a connection to.", portNumeric);
+            checkCard.AddSetting(T("Switching.IntervalTitle"), T("Switching.IntervalDescription"), intervalNumeric);
+            checkCard.AddSetting(T("Switching.PingsTitle"), T("Switching.PingsDescription"), pingsNumeric);
+            checkCard.AddSetting(T("Switching.MethodTitle"), T("Switching.MethodDescription"), methodCombo);
+            checkCard.AddSetting(T("Switching.PortTitle"), T("Switching.PortDescription"), portNumeric);
 
             // Startup & games
             var startup = NewPage();
-            Heading(startup, "Startup", first: true);
+            Heading(startup, T("Startup.Heading"), first: true);
             var startCard = Card(startup);
-            startCard.AddSetting("Start NetPulse when I sign in to Windows", "Runs with the admin rights NetPulse needs, without a prompt.", startupToggle);
-            startCard.AddSetting("When started with Windows, open", null, startupViewCombo);
-            startCard.AddSetting("Start monitoring as soon as NetPulse opens", null, monitorOnLaunchToggle);
+            startCard.AddSetting(T("Startup.WithWindowsTitle"), T("Startup.WithWindowsDescription"), startupToggle);
+            startCard.AddSetting(T("Startup.OpenTitle"), null, startupViewCombo);
+            startCard.AddSetting(T("Startup.MonitorOnLaunchTitle"), null, monitorOnLaunchToggle);
 
-            Heading(startup, "Games");
+            Heading(startup, T("Startup.GamesHeading"));
             var gamesCard = Card(startup);
-            gamesCard.AddSetting("Monitor while a game is running",
-                "Starts when one of these games opens and stops when it closes.", gamesToggle);
+            gamesCard.AddSetting(T("Startup.GamesToggleTitle"), T("Startup.GamesToggleDescription"), gamesToggle);
             var gamesPanel = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, BackColor = Theme.Surface, Margin = new Padding(0) };
             gamesPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             gamesTextBox.Dock = DockStyle.Fill;
@@ -374,29 +364,27 @@ namespace NetPulse
             addGameButton.Margin = new Padding(0);
             gamesPanel.Controls.Add(gamesTextBox, 0, 0);
             gamesPanel.Controls.Add(addGameButton, 0, 1);
-            gamesCard.AddSetting("Games",
-                "One program name per line, without .exe (for example FortniteClient-Win64-Shipping).", gamesPanel, stacked: true);
+            gamesCard.AddSetting(T("Startup.GamesListTitle"), T("Startup.GamesListDescription"), gamesPanel, stacked: true);
 
             // Mini strip & shortcuts
             var mini = NewPage();
-            Heading(mini, "Mini strip", first: true);
+            Heading(mini, T("MiniStrip.Heading"), first: true);
             var miniCard = Card(mini);
-            miniCard.AddSetting("Opacity (%)", null, opacityNumeric);
-            miniCard.AddSetting("Show every connection's ping", "Otherwise just the active connection.", showAllToggle);
-            miniCard.AddSetting("Lock its position", null, lockToggle);
-            miniCard.AddSetting("Click-through",
-                "Clicks go to the game underneath. Turn it off from the tray menu or with Ctrl+Alt+T.", clickThroughToggle);
+            miniCard.AddSetting(T("MiniStrip.OpacityTitle"), null, opacityNumeric);
+            miniCard.AddSetting(T("MiniStrip.ShowAllTitle"), T("MiniStrip.ShowAllDescription"), showAllToggle);
+            miniCard.AddSetting(T("MiniStrip.LockTitle"), null, lockToggle);
+            miniCard.AddSetting(T("MiniStrip.ClickThroughTitle"), T("MiniStrip.ClickThroughDescription"), clickThroughToggle);
 
-            Heading(mini, "Keyboard shortcuts");
+            Heading(mini, T("MiniStrip.KeysHeading"));
             var keysCard = Card(mini);
-            keysCard.AddSetting("Enable keyboard shortcuts", "They work anywhere in Windows, even in a game.", hotkeysToggle);
+            keysCard.AddSetting(T("MiniStrip.KeysTitle"), T("MiniStrip.KeysDescription"), hotkeysToggle);
             foreach (var (keys, action) in new[]
                      {
-                         ("Ctrl+Alt+M", "Mini strip / dashboard"),
-                         ("Ctrl+Alt+S", "Start or stop monitoring"),
-                         ("Ctrl+Alt+N", "Switch to the next connection"),
-                         ("Ctrl+Alt+A", "Resume automatic switching"),
-                         ("Ctrl+Alt+T", "Mini strip click-through")
+                         ("Ctrl+Alt+M", T("MiniStrip.KeyMini")),
+                         ("Ctrl+Alt+S", T("MiniStrip.KeyStartStop")),
+                         ("Ctrl+Alt+N", T("MiniStrip.KeyNext")),
+                         ("Ctrl+Alt+A", T("MiniStrip.KeyResume")),
+                         ("Ctrl+Alt+T", T("MiniStrip.KeyClickThrough"))
                      })
             {
                 keysCard.AddSetting(action, null, KeyChip(keys));
@@ -404,13 +392,13 @@ namespace NetPulse
 
             // Log
             var log = NewPage();
-            Heading(log, "Log", first: true);
+            Heading(log, T("LogPage.Heading"), first: true);
             var logCard = Card(log);
-            logCard.AddSetting("Log every check", "Otherwise the log shows changes, plus a summary each minute.", verboseToggle);
-            logCard.AddSetting("Save the log to a file", "One file per day, kept for two weeks.", logFileToggle);
-            var folderButton = new RoundButton { Text = "Open folder", AutoSize = true };
+            logCard.AddSetting(T("LogPage.VerboseTitle"), T("LogPage.VerboseDescription"), verboseToggle);
+            logCard.AddSetting(T("LogPage.FileTitle"), T("LogPage.FileDescription"), logFileToggle);
+            var folderButton = new RoundButton { Text = T("LogPage.OpenFolder"), AutoSize = true };
             folderButton.Click += (_, _) => StatsForm.OpenLogFolder();
-            logCard.AddSetting("Log files", LogFile.Folder, folderButton);
+            logCard.AddSetting(T("LogPage.FilesTitle"), LogFile.Folder, folderButton);
         }
 
         private TableLayoutPanel NewPage()
@@ -555,12 +543,12 @@ namespace NetPulse
                 linkEditor.SetChoices(choices);
                 foreach (var (category, name, _, title) in adapterTypes)
                 {
-                    title.Text = $"{name} ({counts.GetValueOrDefault(category)})";
+                    title.Text = T("Connections.TypeCount", ("type", name), ("count", counts.GetValueOrDefault(category)));
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, $"Couldn't list the network adapters: {ex.Message}", "NetPulse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, T("Connections.ListFailed", ("error", ex.Message)), T("Dashboard.WindowTitle"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -581,15 +569,10 @@ namespace NetPulse
                 control.Visible = !vpn;
             }
 
-            SetRow(thresholdRow, "Ping threshold (ms)", vpn
-                ? "Pings above this show in amber. In VPN mode it doesn't cause a switch by itself."
-                : "A check slower than this counts as a bad check.");
-            SetRow(failuresRow, vpn ? "Faster checks before moving the VPN" : "Bad checks before switching", vpn
-                ? "How many checks in a row another connection has to be faster before the VPN moves to it."
-                : "How many bad checks in a row before NetPulse switches to a backup. A connection that drops switches straight away.");
-            SetRow(marginRow, "Margin (ms)", vpn
-                ? "How much faster another connection must be to count as faster."
-                : "When no connection is under the threshold, how much faster another one must be before NetPulse moves to it.");
+            SetRow(thresholdRow, T("Switching.ThresholdTitle"), T(vpn ? "Switching.ThresholdDescriptionVpn" : "Switching.ThresholdDescription"));
+            SetRow(failuresRow, T(vpn ? "Switching.FailuresTitleVpn" : "Switching.FailuresTitle"),
+                T(vpn ? "Switching.FailuresDescriptionVpn" : "Switching.FailuresDescription"));
+            SetRow(marginRow, T("Switching.MarginTitle"), T(vpn ? "Switching.MarginDescriptionVpn" : "Switching.MarginDescription"));
         }
 
         private static void SetRow((Label Title, Label? Description) row, string title, string description)
@@ -659,8 +642,8 @@ namespace NetPulse
                 string? error = startupToggle.Checked ? Autostart.Enable() : Autostart.Disable();
                 if (error != null)
                 {
-                    MessageBox.Show(this, $"Couldn't {(startupToggle.Checked ? "set up" : "remove")} starting with Windows: {error}",
-                        "NetPulse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, T(startupToggle.Checked ? "Startup.EnableFailed" : "Startup.DisableFailed", ("error", error)),
+                        T("Dashboard.WindowTitle"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     nav.SelectedIndex = (int)SettingsPage.Startup;
                     return;
                 }
@@ -679,7 +662,7 @@ namespace NetPulse
             string current = serverTextBox.Text.Trim();
             foreach (var preset in list)
             {
-                presetsMenu.Items.Add(new ToolStripMenuItem($"{preset.Name}   ·   {preset.Address}", null, (_, _) => serverTextBox.Text = preset.Address)
+                presetsMenu.Items.Add(new ToolStripMenuItem(T("Presets.Item", ("name", preset.Name), ("address", preset.Address)), null, (_, _) => serverTextBox.Text = preset.Address)
                 {
                     ForeColor = Theme.Text,
                     Font = preset.Address.Equals(current, StringComparison.OrdinalIgnoreCase) ? Theme.Bold : Theme.Body
@@ -687,12 +670,12 @@ namespace NetPulse
             }
 
             presetsMenu.Items.Add(new ToolStripSeparator());
-            presetsMenu.Items.Add(new ToolStripMenuItem("Save the current server as a preset…", null, (_, _) => AddPreset())
+            presetsMenu.Items.Add(new ToolStripMenuItem(T("Presets.Save"), null, (_, _) => AddPreset())
             {
                 ForeColor = Theme.Text,
                 Enabled = current.Length > 0
             });
-            var removeItem = new ToolStripMenuItem("Remove a preset") { ForeColor = Theme.Text, Enabled = list.Length > 0 };
+            var removeItem = new ToolStripMenuItem(T("Presets.Remove")) { ForeColor = Theme.Text, Enabled = list.Length > 0 };
             foreach (var preset in list)
             {
                 removeItem.DropDownItems.Add(new ToolStripMenuItem(preset.Name, null, (_, _) =>
@@ -700,7 +683,7 @@ namespace NetPulse
             }
             Theme.StyleMenu(removeItem.DropDown);
             presetsMenu.Items.Add(removeItem);
-            presetsMenu.Items.Add(new ToolStripMenuItem("Restore the default presets", null, (_, _) => presets = null)
+            presetsMenu.Items.Add(new ToolStripMenuItem(T("Presets.RestoreDefaults"), null, (_, _) => presets = null)
             {
                 ForeColor = Theme.Text,
                 Enabled = presets != null
@@ -711,7 +694,7 @@ namespace NetPulse
         private void AddPreset()
         {
             string server = serverTextBox.Text.Trim();
-            if (InputDialog.Ask(this, "Save preset", $"A name for {server}:") is { } name)
+            if (InputDialog.Ask(this, T("Presets.SaveTitle"), T("Presets.SavePrompt", ("server", server))) is { } name)
             {
                 presets = (presets ?? AppSettings.DefaultPresets)
                     .Where(p => !p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
@@ -757,7 +740,7 @@ namespace NetPulse
             }
             if (names.Count == 0)
             {
-                runningAppsMenu.Items.Add(new ToolStripMenuItem("(no apps with a window found)") { Enabled = false });
+                runningAppsMenu.Items.Add(new ToolStripMenuItem(T("Startup.NoRunningApps")) { Enabled = false });
             }
             runningAppsMenu.Show(addGameButton, new Point(0, addGameButton.Height));
         }

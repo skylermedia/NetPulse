@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="$(BrandDir)Mark.png" LogicalName="NetPulse.Mark.png" Visible="false" />
+    <!-- Every word the app shows. See AppText.cs for the format. -->
+    <EmbeddedResource Include="AppText.txt" LogicalName="NetPulse.AppText.txt" />
   </ItemGroup>
 
   <Target Name="MakeBrandAssets" BeforeTargets="BeforeBuild"

@@ -23,8 +23,8 @@ namespace NetPulse
         private bool clickThrough;
         private double opacity = 1;
         private bool scaled;
-        private string summaryText = "Idle";
-        private string allLinksText = "Idle";
+        private string summaryText = T("Mini.Idle");
+        private string allLinksText = T("Mini.Idle");
 
         public event EventHandler? RestoreRequested;
         public event EventHandler? ToggleRequested;
@@ -44,21 +44,21 @@ namespace NetPulse
             BackColor = Theme.Surface;
             ForeColor = Theme.Text;
             Font = Theme.Body;
-            Text = "NetPulse";
+            Text = T("Dashboard.WindowTitle");
 
             statusLabel.AutoSize = false;
             statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             statusLabel.Font = Theme.Bold;
             statusLabel.ForeColor = Theme.Text;
-            statusLabel.Text = "Idle";
+            statusLabel.Text = T("Mini.Idle");
             statusLabel.AutoEllipsis = true;
 
             Graph.Compact = true;
             Graph.Capacity = 30;
             Graph.BackColor = Theme.Surface;
 
-            ConfigureButton(toggleButton, "▶", "Start monitoring");
-            ConfigureButton(restoreButton, "⤢", "Back to the dashboard");
+            ConfigureButton(toggleButton, "▶", T("Mini.Start"));
+            ConfigureButton(restoreButton, "⤢", T("Mini.Restore"));
             toggleButton.Click += (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty);
             restoreButton.Click += (_, _) => RestoreRequested?.Invoke(this, EventArgs.Empty);
 
@@ -106,7 +106,7 @@ namespace NetPulse
             statusLabel.Text = showAllLinks ? allLinksText : summaryText;
             statusDot.DotColor = color;
             toggleButton.Text = monitoring ? "■" : "▶";
-            toolTip.SetToolTip(toggleButton, monitoring ? "Stop monitoring" : "Start monitoring");
+            toolTip.SetToolTip(toggleButton, monitoring ? T("Mini.Stop") : T("Mini.Start"));
             toolTip.SetToolTip(statusLabel, allLinksText);
         }
 

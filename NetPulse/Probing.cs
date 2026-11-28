@@ -20,12 +20,15 @@ namespace NetPulse
         // Short form for the log: "23ms", "23ms (33% loss)", "N/A", "blocked".
         public string Format()
         {
-            string loss = Lost > 0 && Sent > 1 ? $" ({LossPercent:0}% loss)" : "";
-            return Success ? $"{RoundtripTime}ms{loss}" : Blocked ? "blocked" : $"N/A{loss}";
+            bool lossy = Lost > 0 && Sent > 1;
+            var loss = ("loss", (object?)LossPercent.ToString("0"));
+            return Success ? T(lossy ? "Ping.ShortLoss" : "Ping.Short", ("ping", RoundtripTime), loss)
+                : Blocked ? T("Ping.Blocked")
+                : T(lossy ? "Ping.NoReplyLoss" : "Ping.NoReply", loss);
         }
 
         // Long form for the dashboard: "23 ms", "No reply", "Blocked".
-        public string Describe() => Success ? $"{RoundtripTime} ms" : Blocked ? "Blocked" : "No reply";
+        public string Describe() => Success ? T("Ping.Value", ("ping", RoundtripTime)) : Blocked ? T("Ping.ValueBlocked") : T("Ping.ValueNoReply");
     }
 
     internal enum ProbeMethod { Icmp, Tcp }

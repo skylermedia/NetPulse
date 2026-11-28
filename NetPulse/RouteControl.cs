@@ -62,10 +62,10 @@ namespace NetPulse
                     {
                         continue; // That IP version is turned off on this adapter.
                     }
-                    Check(result, $"read {alias}'s settings");
+                    Check(result, T("Errors.ActionReadSettings", ("adapter", alias)));
                     if ((ushort)Marshal.ReadInt16(row, IfFamily) != family || (ulong)Marshal.ReadInt64(row, IfLuid) != luid)
                     {
-                        throw new InvalidOperationException("Windows returned the adapter's settings in an unexpected layout.");
+                        throw new InvalidOperationException(T("Errors.SettingsLayout"));
                     }
 
                     if (family == AfInet)
@@ -78,12 +78,12 @@ namespace NetPulse
                     {
                         Marshal.WriteInt32(row, IfMetric, value);
                     }
-                    Check(SetIpInterfaceEntry(row), $"change {alias}'s priority");
+                    Check(SetIpInterfaceEntry(row), T("Errors.ActionSetPriority", ("adapter", alias)));
                     updated++;
                 }
                 if (updated == 0)
                 {
-                    throw new InvalidOperationException($"{alias} has no IP settings to change.");
+                    throw new InvalidOperationException(T("Errors.NoIpSettings", ("adapter", alias)));
                 }
             }
             finally
@@ -103,7 +103,7 @@ namespace NetPulse
             ulong toLuid = GetLuid(toAlias);
             var moved = new List<IPAddress>();
 
-            Check(GetIpForwardTable2(AfInet, out IntPtr table), "read the routing table");
+            Check(GetIpForwardTable2(AfInet, out IntPtr table), T("Errors.ActionReadRoutes"));
             try
             {
                 int count = Marshal.ReadInt32(table);
@@ -115,7 +115,7 @@ namespace NetPulse
                     if ((ushort)Marshal.ReadInt16(rows[i], RtDestinationFamily) != AfInet
                         || (nextHopFamily != AfInet && nextHopFamily != 0))
                     {
-                        throw new InvalidOperationException("Windows returned the routing table in an unexpected layout.");
+                        throw new InvalidOperationException(T("Errors.RoutesLayout"));
                     }
                 }
 
@@ -143,7 +143,7 @@ namespace NetPulse
                     uint deleted = DeleteIpForwardEntry2(row);
                     if (deleted != NoError && deleted != ErrorNotFound)
                     {
-                        Check(deleted, $"remove the route to {new IPAddress(destination)} from {fromAlias}");
+                        Check(deleted, T("Errors.ActionRemoveRoute", ("address", new IPAddress(destination)), ("adapter", fromAlias)));
                     }
                     moved.Add(new IPAddress(destination));
                 }
@@ -172,7 +172,7 @@ namespace NetPulse
                 uint result = CreateIpForwardEntry2(row);
                 if (result != NoError && result != ErrorObjectAlreadyExists)
                 {
-                    Check(result, $"add the route to {new IPAddress(destination)}");
+                    Check(result, T("Errors.ActionAddRoute", ("address", new IPAddress(destination))));
                 }
             }
             finally
@@ -212,7 +212,7 @@ namespace NetPulse
             uint result = ConvertInterfaceAliasToLuid(alias, out ulong luid);
             if (result != NoError)
             {
-                throw new InvalidOperationException($"No adapter named \"{alias}\" ({new Win32Exception((int)result).Message}).");
+                throw new InvalidOperationException(T("Errors.NoAdapter", ("adapter", alias), ("error", new Win32Exception((int)result).Message)));
             }
             return luid;
         }
@@ -223,7 +223,7 @@ namespace NetPulse
         {
             if (result != NoError)
             {
-                throw new InvalidOperationException($"Couldn't {action}: {new Win32Exception((int)result).Message}");
+                throw new InvalidOperationException(T("Errors.Couldnt", ("action", action), ("error", new Win32Exception((int)result).Message)));
             }
         }
 

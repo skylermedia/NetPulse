@@ -158,6 +158,7 @@ namespace NetPulse
                     break;
                 case Label label:
                     label.ForeColor = Muted;
+                    label.UseMnemonic = false;
                     break;
                 case Form:
                     control.BackColor = Background;

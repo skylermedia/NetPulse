@@ -141,9 +141,9 @@ namespace NetPulse
             this.statePill.Name = "statePill";
             foreach (var (button, name, text, handler) in new (RoundButton, string, string, System.EventHandler)[]
             {
-                (this.statsButton, "statsButton", "Stats", this.StatsButton_Click),
-                (this.settingsButton, "settingsButton", "Settings", this.SettingsButton_Click),
-                (this.miniButton, "miniButton", "Mini", this.MiniButton_Click)
+                (this.statsButton, "statsButton", T("Dashboard.Stats"), this.StatsButton_Click),
+                (this.settingsButton, "settingsButton", T("Dashboard.Settings"), this.SettingsButton_Click),
+                (this.miniButton, "miniButton", T("Dashboard.Mini"), this.MiniButton_Click)
             })
             {
                 button.Anchor = System.Windows.Forms.AnchorStyles.Right;
@@ -174,11 +174,11 @@ namespace NetPulse
             this.heroCaptionLabel.AutoSize = true;
             this.heroCaptionLabel.Margin = new System.Windows.Forms.Padding(2, 0, 0, 0);
             this.heroCaptionLabel.Name = "heroCaptionLabel";
-            this.heroCaptionLabel.Text = "CURRENT PING";
+            this.heroCaptionLabel.Text = T("Dashboard.CurrentPing");
             this.heroValueLabel.AutoSize = true;
             this.heroValueLabel.Margin = new System.Windows.Forms.Padding(0);
             this.heroValueLabel.Name = "heroValueLabel";
-            this.heroValueLabel.Text = "— ms";
+            this.heroValueLabel.Text = T("Ping.ValueNone");
             this.heroSubFlow.AutoSize = true;
             this.heroSubFlow.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.heroSubFlow.Margin = new System.Windows.Forms.Padding(3, 0, 0, 8);
@@ -189,11 +189,11 @@ namespace NetPulse
             this.heroSubLabel.AutoSize = true;
             this.heroSubLabel.Margin = new System.Windows.Forms.Padding(0, 0, 10, 0);
             this.heroSubLabel.Name = "heroSubLabel";
-            this.heroSubLabel.Text = "Not monitoring";
+            this.heroSubLabel.Text = T("Dashboard.NotMonitoring");
             this.resumeLink.AutoSize = true;
             this.resumeLink.Margin = new System.Windows.Forms.Padding(0);
             this.resumeLink.Name = "resumeLink";
-            this.resumeLink.Text = "Resume automatic switching";
+            this.resumeLink.Text = T("Dashboard.Resume");
             this.resumeLink.Visible = false;
             this.resumeLink.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.ResumeLink_LinkClicked);
             this.pingGraph.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Top;
@@ -240,7 +240,7 @@ namespace NetPulse
             this.editSetupButton.AutoSize = true;
             this.editSetupButton.Margin = new System.Windows.Forms.Padding(0);
             this.editSetupButton.Name = "editSetupButton";
-            this.editSetupButton.Text = "Change";
+            this.editSetupButton.Text = T("Dashboard.Change");
             this.editSetupButton.Click += new System.EventHandler(this.SettingsButton_Click);
             //
             // startStopButton
@@ -249,7 +249,7 @@ namespace NetPulse
             this.startStopButton.Margin = new System.Windows.Forms.Padding(0, 0, 0, 14);
             this.startStopButton.Name = "startStopButton";
             this.startStopButton.Size = new System.Drawing.Size(528, 46);
-            this.startStopButton.Text = "Start monitoring";
+            this.startStopButton.Text = T("Dashboard.Start");
             this.startStopButton.Click += new System.EventHandler(this.StartStopButton_Click);
             //
             // Activity log
@@ -257,7 +257,7 @@ namespace NetPulse
             this.activityLabel.AutoSize = true;
             this.activityLabel.Margin = new System.Windows.Forms.Padding(2, 0, 0, 6);
             this.activityLabel.Name = "activityLabel";
-            this.activityLabel.Text = "ACTIVITY";
+            this.activityLabel.Text = T("Dashboard.Activity");
             this.logCard.Dock = System.Windows.Forms.DockStyle.Fill;
             this.logCard.Margin = new System.Windows.Forms.Padding(0);
             this.logCard.MinimumSize = new System.Drawing.Size(0, 100);
@@ -282,7 +282,7 @@ namespace NetPulse
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.Name = "Form1";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "NetPulse";
+            this.Text = T("Dashboard.WindowTitle");
             this.Load += new System.EventHandler(this.Form1_Load);
             this.logCard.ResumeLayout(false);
             this.setupCard.ResumeLayout(false);

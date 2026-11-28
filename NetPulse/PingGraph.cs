@@ -140,7 +140,7 @@ namespace NetPulse
 
             if (series.All(s => s.Samples.Count == 0))
             {
-                string hint = compact ? "" : "Ping history appears here once monitoring starts";
+                string hint = compact ? "" : T("Graph.Empty");
                 TextRenderer.DrawText(g, hint, Theme.Small, Rectangle.Round(plot), Theme.Muted,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
@@ -158,7 +158,7 @@ namespace NetPulse
                 TextRenderer.DrawText(g, $"{value:0}", Theme.Small, labelBounds, Theme.Muted,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
             }
-            TextRenderer.DrawText(g, "ms", Theme.Small, new Point((int)(6 * scale), (int)(2 * scale)), Theme.Muted);
+            TextRenderer.DrawText(g, T("Graph.Unit"), Theme.Small, new Point((int)(6 * scale), (int)(2 * scale)), Theme.Muted);
 
             // Legend, right-aligned along the top edge.
             float x = plot.Right;

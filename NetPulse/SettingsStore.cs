@@ -106,17 +106,17 @@ namespace NetPulse
         // Epic Games' regional ping servers (the ones Fortnite's matchmaking measures), plus public DNS.
         public static readonly ServerPreset[] DefaultPresets =
         {
-            new("Epic · NA East", "ping-nae.ds.on.epicgames.com"),
-            new("Epic · NA Central", "ping-nac.ds.on.epicgames.com"),
-            new("Epic · NA West", "ping-naw.ds.on.epicgames.com"),
-            new("Epic · Europe", "ping-eu.ds.on.epicgames.com"),
-            new("Epic · Oceania", "ping-oce.ds.on.epicgames.com"),
-            new("Epic · Brazil", "ping-br.ds.on.epicgames.com"),
-            new("Epic · Asia", "ping-asia.ds.on.epicgames.com"),
-            new("Epic · Middle East", "ping-me.ds.on.epicgames.com"),
-            new("Cloudflare DNS", "1.1.1.1"),
-            new("Google DNS", "8.8.8.8"),
-            new("Quad9 DNS", "9.9.9.9")
+            new(T("Presets.EpicNaEast"), "ping-nae.ds.on.epicgames.com"),
+            new(T("Presets.EpicNaCentral"), "ping-nac.ds.on.epicgames.com"),
+            new(T("Presets.EpicNaWest"), "ping-naw.ds.on.epicgames.com"),
+            new(T("Presets.EpicEurope"), "ping-eu.ds.on.epicgames.com"),
+            new(T("Presets.EpicOceania"), "ping-oce.ds.on.epicgames.com"),
+            new(T("Presets.EpicBrazil"), "ping-br.ds.on.epicgames.com"),
+            new(T("Presets.EpicAsia"), "ping-asia.ds.on.epicgames.com"),
+            new(T("Presets.EpicMiddleEast"), "ping-me.ds.on.epicgames.com"),
+            new(T("Presets.Cloudflare"), "1.1.1.1"),
+            new(T("Presets.Google"), "8.8.8.8"),
+            new(T("Presets.Quad9"), "9.9.9.9")
         };
     }
 

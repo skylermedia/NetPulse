@@ -125,12 +125,11 @@ namespace NetPulse
             EnsureLinks();
             ResetDashboard();
             ApplyAppOptions();
-            Log("Ready. Check the setup below (Change opens Settings), then press Start monitoring.");
+            Log(T("Log.Ready"));
             if (settingsLoadError != null)
             {
-                Log($"Couldn't read saved settings, using defaults: {settingsLoadError}", LogLevel.Warn);
+                Log(T("Log.SettingsUnreadable", ("error", settingsLoadError)), LogLevel.Warn);
             }
-
             if (settings.AdaptersToRestore is { Length: > 0 } leftovers)
             {
                 leftoverRestoreTask = RestoreLeftoverMetricsAsync(leftovers);
@@ -165,12 +164,12 @@ namespace NetPulse
             startStopButton.Font = Theme.Bold;
             logBox.Font = Theme.Log;
 
-            toolTip.SetToolTip(settingsButton, "Mode, server, connections, switching rules, startup, games and more");
-            toolTip.SetToolTip(statsButton, "Ping, loss and switches for this session");
-            toolTip.SetToolTip(miniButton, "A small always-on-top strip for while you play (Ctrl+Alt+M)");
-            toolTip.SetToolTip(editSetupButton, "Change what NetPulse watches and when it switches");
+            toolTip.SetToolTip(settingsButton, T("Dashboard.SettingsTip"));
+            toolTip.SetToolTip(statsButton, T("Dashboard.StatsTip"));
+            toolTip.SetToolTip(miniButton, T("Dashboard.MiniTip"));
+            toolTip.SetToolTip(editSetupButton, T("Dashboard.ChangeTip"));
 
-            SetStatePill("IDLE", Theme.Muted);
+            SetStatePill(T("Status.Idle"), Theme.Muted);
             SetStartStopAppearance(false);
         }
 
@@ -178,7 +177,7 @@ namespace NetPulse
 
         private void SetStartStopAppearance(bool monitoring)
         {
-            startStopButton.Text = monitoring ? "Stop monitoring" : "Start monitoring";
+            startStopButton.Text = monitoring ? T("Dashboard.Stop") : T("Dashboard.Start");
             startStopButton.Kind = monitoring ? ButtonKind.Danger : ButtonKind.Primary;
             trayIcon.SetMonitoring(monitoring);
         }
@@ -187,24 +186,22 @@ namespace NetPulse
         private void UpdateSetupSummary()
         {
             var links = BuildLinks();
-            string connections = links.Count switch
-            {
-                0 => "no connections picked",
-                _ => string.Join(" → ", links.Select(l => l.Label))
-            };
-            string interval = $"{settings.Interval:0.##} s";
+            string connections = links.Count == 0
+                ? T("Setup.NoConnections")
+                : string.Join($" {T("Common.OrderArrow")} ", links.Select(l => l.Label));
+            string interval = settings.Interval.ToString("0.##");
             if (settings.VpnMode)
             {
-                setupTitleLabel.Text = $"VPN mode · testing {settings.TestAddress}";
-                setupDetailLabel.Text = $"{connections}. Moves the VPN when another connection is {Math.Max(1, settings.SwitchMarginMs)} ms faster " +
-                                        $"for {settings.MaxFailures} checks in a row. Checks every {interval}.";
+                setupTitleLabel.Text = T("Setup.VpnTitle", ("address", settings.TestAddress));
+                setupDetailLabel.Text = T("Setup.VpnDetail", ("connections", connections), ("margin", Math.Max(1, settings.SwitchMarginMs)),
+                    ("checks", settings.MaxFailures), ("interval", interval));
             }
             else
             {
                 var targets = ParseTargets(settings.Server);
-                setupTitleLabel.Text = targets.Count == 0 ? "Game server · none set yet" : $"Game server · {string.Join(", ", targets)}";
-                setupDetailLabel.Text = $"{connections}. Switches after {settings.MaxFailures} check{(settings.MaxFailures == 1 ? "" : "s")} " +
-                                        $"over {settings.Threshold} ms. Checks every {interval}.";
+                setupTitleLabel.Text = targets.Count == 0 ? T("Setup.GameTitleEmpty") : T("Setup.GameTitle", ("server", string.Join(", ", targets)));
+                setupDetailLabel.Text = T("Setup.GameDetail", ("connections", connections), ("checks", settings.MaxFailures),
+                    ("threshold", settings.Threshold), ("interval", interval));
             }
             bool incomplete = links.Count < LinkListEditor.MinLinks || (!settings.VpnMode && ParseTargets(settings.Server).Count == 0);
             setupDetailLabel.ForeColor = incomplete ? Theme.Warn : Theme.Muted;
@@ -230,12 +227,12 @@ namespace NetPulse
                 }
                 if (defaults.Length < LinkListEditor.MinLinks)
                 {
-                    Log("Fewer than two network adapters found. Pick your connections in Settings → Connections.", LogLevel.Warn);
+                    Log(T("Log.FewAdapters"), LogLevel.Warn);
                 }
             }
             catch (Exception ex)
             {
-                Log($"Error loading adapters: {ex.Message}", LogLevel.Error);
+                Log(T("Log.AdaptersFailed", ("error", ex.Message)), LogLevel.Error);
             }
         }
 
@@ -247,7 +244,7 @@ namespace NetPulse
             }
             if (!SettingsStore.Save(settings, out string? error))
             {
-                Log($"Couldn't save settings: {error}", LogLevel.Warn);
+                Log(T("Log.SaveFailed", ("error", error)), LogLevel.Warn);
             }
         }
 
@@ -267,7 +264,7 @@ namespace NetPulse
                 string unique = label;
                 for (int n = 2; !usedLabels.Add(unique); n++)
                 {
-                    unique = $"{label} ({n})";
+                    unique = T("Dashboard.DuplicateName", ("name", label), ("number", n));
                 }
                 links.Add(new Link(setting.Adapter, unique, links.Count));
             }
@@ -330,7 +327,7 @@ namespace NetPulse
                         row == rows - 1 ? 0 : LogicalToDeviceUnits(CardGap / 2))
                 };
                 card.MouseUp += Card_MouseUp;
-                toolTip.SetToolTip(card, "Right-click while monitoring to switch to this connection.");
+                toolTip.SetToolTip(card, T("Dashboard.CardTip"));
                 cards[links[i].Adapter] = card;
                 cardsLayout.Controls.Add(card, column, row);
             }
@@ -340,11 +337,11 @@ namespace NetPulse
         // Idle view: no live pings, cards show roles and whether each adapter is up.
         private void ResetDashboard()
         {
-            heroValueLabel.Text = "— ms";
+            heroValueLabel.Text = T("Ping.ValueNone");
             heroValueLabel.ForeColor = Theme.Muted;
-            heroSubLabel.Text = "Not monitoring";
+            heroSubLabel.Text = T("Dashboard.NotMonitoring");
             resumeLink.Visible = false;
-            SetStatePill("IDLE", Theme.Muted);
+            SetStatePill(T("Status.Idle"), Theme.Muted);
 
             var links = BuildLinks();
             RebuildCards(links);
@@ -358,8 +355,8 @@ namespace NetPulse
                 }
             }
 
-            trayIcon.SetStatus(Theme.Muted, "NetPulse: Idle");
-            miniWidget.SetStatus("Idle", Theme.Muted, monitoring: false);
+            trayIcon.SetStatus(Theme.Muted, T("Tray.TipIdle"));
+            miniWidget.SetStatus(T("Mini.Idle"), Theme.Muted, monitoring: false);
         }
 
         private void ApplySnapshot(MonitorSnapshot s)
@@ -380,26 +377,27 @@ namespace NetPulse
             if (s.Mode == MonitorMode.Vpn)
             {
                 // In VPN mode the numbers are each link's own ping outside the VPN, and no link is a fallback.
-                sub = $"VPN on {label} · ping outside the VPN";
-                SetStatePill(held ? $"HELD · {label.ToUpperInvariant()}" : $"VPN · {label.ToUpperInvariant()}", held ? Theme.Secondary : Theme.Good);
+                sub = T("Dashboard.SubVpn", ("link", label));
+                SetStatePill(T(held ? "Status.Held" : "Status.Vpn", ("link", label.ToUpperInvariant())), held ? Theme.Secondary : Theme.Good);
             }
             else
             {
                 bool onPrimary = s.Active.Rank == 0;
                 var primary = s.Links[0];
                 sub = onPrimary
-                    ? $"on {label}"
-                    : $"on {label} (backup) · {primary.Link.Label} {(primary.Up ? primary.Ping.Format() : "down")}";
+                    ? T("Dashboard.SubPrimary", ("link", label))
+                    : T("Dashboard.SubBackup", ("link", label), ("primary", primary.Link.Label),
+                        ("primaryPing", primary.Up ? primary.Ping.Format() : T("Ping.Down")));
                 if (held)
                 {
-                    SetStatePill($"HELD · {label.ToUpperInvariant()}", Theme.Secondary);
+                    SetStatePill(T("Status.Held", ("link", label.ToUpperInvariant())), Theme.Secondary);
                 }
                 else
                 {
-                    SetStatePill(onPrimary ? "MONITORING" : "ON BACKUP", onPrimary ? Theme.Good : Theme.Warn);
+                    SetStatePill(onPrimary ? T("Status.Monitoring") : T("Status.OnBackup"), onPrimary ? Theme.Good : Theme.Warn);
                 }
             }
-            heroSubLabel.Text = held ? sub + " · your pick" : sub;
+            heroSubLabel.Text = held ? T("Dashboard.SubHeld", ("status", sub)) : sub;
             resumeLink.Visible = held;
 
             foreach (var graph in new[] { pingGraph, miniWidget.Graph })
@@ -423,17 +421,18 @@ namespace NetPulse
 
             bool allFailing = s.Links.All(l => !l.Ping.Success);
             Color statusColor = allFailing ? Theme.Bad : s.Active.Rank == 0 || s.Mode == MonitorMode.Vpn ? Theme.Good : Theme.Warn;
-            trayIcon.SetStatus(statusColor, $"NetPulse: {label} {pingText}");
+            trayIcon.SetStatus(statusColor, T("Tray.Tip", ("link", label), ("ping", pingText)));
             trayIcon.SetLinks(s.Links.Select(l => l.Link).ToList(), s.Active, held);
             string allLinks = string.Join("   ", s.Links.Select(l =>
-                $"{ShortName(l.Link.Label)} {(!l.Up ? "down" : l.Ping.Success ? l.Ping.RoundtripTime.ToString() : "—")}"));
-            miniWidget.SetStatus($"{label}  {pingText}", statusColor, monitoring: true, allLinks);
+                T("Mini.LinkPing", ("link", ShortName(l.Link.Label)),
+                    ("ping", !l.Up ? T("Ping.Down") : l.Ping.Success ? l.Ping.RoundtripTime.ToString() : T("Mini.NoReply")))));
+            miniWidget.SetStatus(T("Mini.Active", ("link", label), ("ping", pingText)), statusColor, monitoring: true, allLinks);
 
             stats.Add(s);
             if (!settings.VerboseLog && DateTime.Now >= nextSummary)
             {
                 nextSummary = DateTime.Now + SummaryInterval;
-                Log($"Last minute: {stats.OneLineSummary(SummaryInterval)}");
+                Log(T("Log.LastMinute", ("summary", stats.OneLineSummary(SummaryInterval))));
             }
         }
 
@@ -458,7 +457,7 @@ namespace NetPulse
             }
             cardMenu.Items.Clear();
             bool isActive = link == monitor.Active;
-            var use = new ToolStripMenuItem(isActive ? $"Stay on {link.Label}" : $"Use {link.Label} now", null, (_, _) => RequestManualSwitch(link))
+            var use = new ToolStripMenuItem(T(isActive ? "Dashboard.CardStay" : "Dashboard.CardUse", ("link", link.Label)), null, (_, _) => RequestManualSwitch(link))
             {
                 ForeColor = Theme.Text,
                 Enabled = !(isActive && monitor.Held == link)
@@ -466,7 +465,7 @@ namespace NetPulse
             cardMenu.Items.Add(use);
             if (monitor.Held != null)
             {
-                cardMenu.Items.Add(new ToolStripMenuItem("Resume automatic switching", null, (_, _) => monitor?.ResumeAutomatic()) { ForeColor = Theme.Text });
+                cardMenu.Items.Add(new ToolStripMenuItem(T("Dashboard.Resume"), null, (_, _) => monitor?.ResumeAutomatic()) { ForeColor = Theme.Text });
             }
             cardMenu.Show(card, e.Location);
         }
@@ -477,7 +476,7 @@ namespace NetPulse
             {
                 return;
             }
-            Log($"Switching to {link.Label} as you asked...");
+            Log(T("Log.ManualSwitch", ("link", link.Label)));
             monitor.RequestSwitch(link);
         }
 
@@ -547,7 +546,7 @@ namespace NetPulse
                 if (!shownTrayHint)
                 {
                     shownTrayHint = true;
-                    trayIcon.Notify("NetPulse is still running", "Double-click the tray icon to bring it back.");
+                    trayIcon.Notify(T("Notifications.StillRunningTitle"), T("Notifications.StillRunningText"));
                 }
             }
         }
@@ -576,7 +575,7 @@ namespace NetPulse
                 startPending = true;
                 try
                 {
-                    Log("Starting once last session's adapter priority has been restored...");
+                    Log(T("Log.WaitingForRestore"));
                     await restore;
                 }
                 finally
@@ -599,24 +598,23 @@ namespace NetPulse
             var targets = ParseTargets(vpnMode ? settings.TestAddress : settings.Server);
             if (!vpnMode && targets.Count == 0)
             {
-                CantStart("Enter a game server to ping first.", SettingsPage.Mode);
+                CantStart(T("Log.NeedServer"), SettingsPage.Mode);
                 return;
             }
             if (links.Count < LinkListEditor.MinLinks)
             {
-                CantStart("Pick at least two connections first.", SettingsPage.Connections);
+                CantStart(T("Log.NeedTwoConnections"), SettingsPage.Connections);
                 return;
             }
             if (links.Select(l => l.Adapter).Distinct(StringComparer.OrdinalIgnoreCase).Count() != links.Count)
             {
-                CantStart("Each connection needs a different adapter.", SettingsPage.Connections);
+                CantStart(T("Log.DuplicateAdapter"), SettingsPage.Connections);
                 return;
             }
             if (vpnMode && FindVpnTunnelAdapter(links.Select(l => l.Adapter)) is { } tunnel)
             {
                 // VPN mode moves the tunnel between real links, so the tunnel itself can't be one.
-                CantStart($"In VPN mode, pick the real connections the VPN runs over, not the VPN tunnel \"{tunnel}\". " +
-                          "For example, your Wi-Fi adapter and your USB tether.", SettingsPage.Connections);
+                CantStart(T("Log.TunnelPicked", ("tunnel", tunnel)), SettingsPage.Connections);
                 return;
             }
 
@@ -662,7 +660,7 @@ namespace NetPulse
             }
             catch (Exception ex)
             {
-                Log($"Error: {ex.Message}", LogLevel.Error);
+                Log(T("Common.Error", ("error", ex.Message)), LogLevel.Error);
             }
             finally
             {
@@ -675,7 +673,7 @@ namespace NetPulse
                 startStopButton.Enabled = true;
                 SetStartStopAppearance(false);
                 ResetDashboard();
-                Log("Monitoring stopped.");
+                Log(T("Log.Stopped"));
             }
 
             if (closeAfterStop)
@@ -685,7 +683,7 @@ namespace NetPulse
             else if (restartAfterStop)
             {
                 restartAfterStop = false;
-                Log("Starting again with the new settings...");
+                Log(T("Log.StartingAgain"));
                 ToggleMonitoring();
             }
         }
@@ -711,9 +709,9 @@ namespace NetPulse
                     OnUserStoppedMonitoring();
                 }
                 startStopButton.Enabled = false;
-                startStopButton.Text = restart ? "Restarting…" : "Stopping…";
-                SetStatePill(restart ? "RESTARTING" : "STOPPING", Theme.Muted);
-                Log(restart ? "Restarting monitoring to apply the new settings..." : "Stopping...");
+                startStopButton.Text = restart ? T("Dashboard.Restarting") : T("Dashboard.Stopping");
+                SetStatePill(restart ? T("Status.Restarting") : T("Status.Stopping"), Theme.Muted);
+                Log(restart ? T("Log.Restarting") : T("Log.Stopping"));
                 cts.Cancel();
             }
         }
@@ -751,14 +749,14 @@ namespace NetPulse
             settings = settings with { AdaptersToRestore = adapters.Length > 0 ? adapters : null };
             if (!SettingsStore.Save(settings, out string? error))
             {
-                Log($"Couldn't save settings: {error}", LogLevel.Warn);
+                Log(T("Log.SaveFailed", ("error", error)), LogLevel.Warn);
             }
         }
 
         // A previous run that was killed or crashed can leave adapters on manual metrics.
         private async Task RestoreLeftoverMetricsAsync(string[] adapters)
         {
-            Log("NetPulse didn't shut down cleanly last time. Restoring automatic adapter priority...", LogLevel.Warn);
+            Log(T("Log.LeftoverRestore"), LogLevel.Warn);
             startStopButton.Enabled = false;
             try
             {

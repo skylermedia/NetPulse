@@ -30,13 +30,20 @@ namespace NetPulse
             {
                 // Extra adapters get their driver description, which is what tells similar names apart.
                 string display = IsHardware(category)
-                    ? $"{ni.Name} ({ni.OperationalStatus})"
-                    : $"{ni.Name} ({ni.OperationalStatus}) · {ni.Description}";
+                    ? T("Connections.AdapterChoice", ("name", ni.Name), ("status", StatusText(ni.OperationalStatus)))
+                    : T("Connections.AdapterChoiceDetail", ("name", ni.Name), ("status", StatusText(ni.OperationalStatus)), ("description", ni.Description));
                 choices.Add(new AdapterChoice(ni.Name, display, category));
             }
             var counts = adapters.GroupBy(a => a.Category).ToDictionary(g => g.Key, g => g.Count());
             return (choices, counts);
         }
+
+        private static string StatusText(OperationalStatus status) => status switch
+        {
+            OperationalStatus.Up => T("Connections.StatusUp"),
+            OperationalStatus.Down => T("Connections.StatusDown"),
+            _ => status.ToString()
+        };
     }
 
     // The ranked list of connections: one row each with its rank, adapter, an optional name of
@@ -80,7 +87,7 @@ namespace NetPulse
 
             addButton = new RoundButton
             {
-                Text = "+  Add a backup connection",
+                Text = T("Connections.Add"),
                 AutoSize = true,
                 Margin = new Padding(0, 6, 0, 0)
             };
@@ -163,15 +170,15 @@ namespace NetPulse
                     Margin = new Padding(0, 3, 6, 3)
                 },
                 Name = new TextBox { Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 3, 4, 3) },
-                Up = GlyphButton("▲", "Move up (higher priority)"),
-                Down = GlyphButton("▼", "Move down (lower priority)"),
-                Remove = GlyphButton("✕", "Remove this connection")
+                Up = GlyphButton("▲", T("Connections.MoveUp")),
+                Down = GlyphButton("▼", T("Connections.MoveDown")),
+                Remove = GlyphButton("✕", T("Connections.Remove"))
             };
             foreach (Control control in new Control[] { row.Rank, row.Adapter, row.Name })
             {
                 Theme.Apply(control);
             }
-            toolTip.SetToolTip(row.Name, "Your own name for this connection (optional)");
+            toolTip.SetToolTip(row.Name, T("Connections.NameTip"));
 
             FillCombo(row.Adapter, adapter);
             row.Name.Text = name ?? "";
@@ -250,7 +257,7 @@ namespace NetPulse
             {
                 var row = rows[i];
                 RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                row.Rank.Text = i == 0 ? "Primary" : rows.Count > 2 ? $"Backup {i}" : "Backup";
+                row.Rank.Text = i == 0 ? T("Connections.Primary") : rows.Count > 2 ? T("Connections.BackupN", ("number", i)) : T("Connections.Backup");
                 row.Rank.ForeColor = Theme.LinkColor(i);
                 row.Rank.Font = Theme.Bold;
                 Controls.Add(row.Rank, 0, i);
@@ -293,7 +300,7 @@ namespace NetPulse
                 }
                 if (selected != null && !choices.Any(c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)))
                 {
-                    combo.Items.Add(new AdapterChoice(selected, $"{selected} (not found)", null));
+                    combo.Items.Add(new AdapterChoice(selected, T("Connections.NotFound", ("name", selected)), null));
                 }
             }
             finally
@@ -315,7 +322,7 @@ namespace NetPulse
 
         private static string? SelectedAdapter(Row row) => (row.Adapter.SelectedItem as AdapterChoice)?.Name;
 
-        private static void UpdatePlaceholder(Row row) => row.Name.PlaceholderText = SelectedAdapter(row) ?? "Name";
+        private static void UpdatePlaceholder(Row row) => row.Name.PlaceholderText = SelectedAdapter(row) ?? T("Connections.NamePlaceholder");
 
         // The first adapter no row uses yet, preferring the kinds a new row most likely wants.
         private string? NextUnusedAdapter()

@@ -1,0 +1,433 @@
+# NetPulse text
+#
+# Every word NetPulse shows is in this file, so the wording can be changed in one place without
+# touching the code. It's built into the app; rebuild to see changes.
+#
+#   Change the text to the right of any "=" and keep the key on the left as it is. The code
+#   asks for text by key: T("Dashboard.Start") is the Start line under [Dashboard].
+#   Words in {braces}, like {link} or {ping}, are filled in by the code. Keep them (you can
+#   move them around in the sentence).
+#   {count|check|checks} picks the first word when the number is 1 and the second otherwise.
+#   \n starts a new line.
+#   Lines starting with # are notes and are ignored.
+#
+# A key the code asks for that isn't in this file shows on screen as [Section.Key].
+# When adding text to the code, add its line here too.
+
+[Common]
+Error = Error: {error}
+OrderArrow = →
+Ok = OK
+Cancel = Cancel
+Save = Save
+
+[Ping]
+# How a ping result is written in the log, the tray and the mini strip.
+Short = {ping}ms
+ShortLoss = {ping}ms ({loss}% loss)
+NoReply = N/A
+NoReplyLoss = N/A ({loss}% loss)
+Blocked = blocked
+Down = down
+# The large readout on the dashboard and the connection cards.
+Value = {ping} ms
+ValueNone = — ms
+ValueNoReply = No reply
+ValueBlocked = Blocked
+ValueDown = Down
+Loss = {loss}% loss
+
+[Monitor]
+Resumed = Automatic switching resumed.
+Started = Monitoring started on {link} (order: {order}), testing {targets}.
+VpnStarted = VPN mode started. The VPN is on {link}. Every link pings {targets} outside the VPN; the VPN moves after {checks} {checks|check|checks} in a row where another link is at least {margin} ms faster.
+VpnStartedAssumed = VPN mode started. The VPN is assumed to be on {link}. Every link pings {targets} outside the VPN; the VPN moves after {checks} {checks|check|checks} in a row where another link is at least {margin} ms faster.
+NoServer = No server to test.
+Using = Using {link}: {ping}
+Blocked = Couldn't test {link}: the test was blocked on this PC.
+Issue = {link} issue ({count}/{max}): {ping}
+AdapterDown = {link} adapter is down.
+Staying = Staying on {link}: no other link is doing any better ({others}).
+StableCheck = {link} check ({count}/{max}): {ping}
+LinkIs = {link} is: {ping}
+Faster = {link} is faster ({count}/{max}): {ping} vs {activePing} on {active}
+VpnStatus = VPN on {link}: {ping} · {others}
+VpnOther = {link}: {ping}
+VpnFollow = The VPN is now running over {link}; following it.
+VpnReadFailed = Failed to read the VPN's connection: {error}
+StayingManual = Staying on {link} until you resume automatic switching (or it stops working).
+Holding = Holding {link} until you resume automatic switching (or it stops working).
+SwitchedVpn = Switched the VPN to {link}
+Switched = Switched to {link}
+BlockedVpn = Pings to {targets} are being blocked outside the VPN, so NetPulse can't compare your connections. Exclude that address from the VPN, then restart monitoring. In ProtonVPN: Settings → Split tunneling → Standard mode → IP addresses → add {targets}.
+BlockedGame = NetPulse's tests are being blocked on this PC, so it can't tell whether a connection works. A VPN's firewall or kill switch does this. Exclude NetPulse from the VPN, then restart monitoring. In ProtonVPN: Settings → Split tunneling → Standard mode → add {exe}. ProtonVPN blocks these pings even for excluded apps, so with ProtonVPN use VPN mode instead.
+
+ServerMoved = {host} now points to {address} (was {old}).
+LookupFailed = Couldn't look up {host} again ({error}); still using {address}.
+
+[Switcher]
+# Messages about changing adapter priority and moving the VPN.
+NoGatewayFrom = {from} has no gateway (disconnected), so the VPN will reconnect over {to} on its own.
+NoGatewayTo = Couldn't move the VPN connection: {to} has no gateway.
+MovedRoute = Moved pinned route {address}/32 from {from} to {to}.
+NoRoute = No VPN server route was pinned to {from}, so there was nothing to move.
+Reset = Reset {count} {count|connection|connections} of {names} on {from} so the VPN reconnects over {to}.
+NothingToReset = Found no VPN connection on {from} to reset. Is the VPN using a TCP protocol?
+UsingPowerShell = Couldn't change the network settings directly ({error}). Using PowerShell instead, which is slower.
+Failed = Failed to {action}: {error}
+ExitCode = exit code {code}
+# These finish the sentence "Failed to …".
+ActionPrefer = set adapter priority
+ActionRestore = restore automatic adapter priority
+ActionMove = move the VPN to {to}
+
+[Errors]
+# Technical problems; these appear in the log.
+NoAddress = No address found for {host}.
+NoAdapter = No adapter named "{adapter}" ({error}).
+NoIpSettings = {adapter} has no IP settings to change.
+SettingsLayout = Windows returned the adapter's settings in an unexpected layout.
+RoutesLayout = Windows returned the routing table in an unexpected layout.
+TableChanging = The connection table kept changing size.
+Couldnt = Couldn't {action}: {error}
+# These finish the sentence "Couldn't …".
+ActionReadSettings = read {adapter}'s settings
+ActionSetPriority = change {adapter}'s priority
+ActionReadRoutes = read the routing table
+ActionRemoveRoute = remove the route to {address} from {adapter}
+ActionAddRoute = add the route to {address}
+NoExePath = Can't tell where NetPulse.exe is.
+NoSchtasks = Couldn't start schtasks.
+SchtasksExit = schtasks exit code {code}
+NoPowerShell = Could not start PowerShell.
+
+[Reasons]
+# Why a switch happened: shown in notifications and the session stats.
+Started = Monitoring started.
+AdapterDown = {link} adapter went down.
+OverLimit = {link} ping was {ping} ms, over the {threshold} ms limit; {better} is {betterPing}.
+NoReply = {link} stopped replying; {better} is {betterPing}.
+HoldReleased = Your manual choice was released.
+Stable = {link} was stable for {checks} {checks|check|checks} in a row.
+VpnFaster = {link} pinged in {ping} ms, {active} took {activePing} ms.
+VpnNoReply = {link} stopped replying.
+VpnMoved = The VPN moved by itself.
+Manual = You picked it.
+ManualPrefix = Manual: {reason}
+
+[Notifications]
+StrugglingTitle = All connections are struggling
+StrugglingText = {link} is failing, but no other connection is doing better, so NetPulse is staying on {link}.
+VpnMovedTitle = VPN moved to {link}
+BackOnTitle = Back on {link}
+SwitchedTitle = Switched to {link}
+CantTestTitle = NetPulse can't test your connections
+CantTestVpn = Exclude {targets} from your VPN (split tunnelling IP addresses). The NetPulse log has details.
+CantTestGame = Its tests are blocked, probably by your VPN. The NetPulse log says how to fix it.
+StillRunningTitle = NetPulse is still running
+StillRunningText = Double-click the tray icon to bring it back.
+
+[Dashboard]
+WindowTitle = NetPulse
+# The letter-spaced name next to the logo.
+Wordmark = NETPULSE
+Stats = Stats
+StatsTip = Ping, loss and switches for this session
+Settings = Settings
+SettingsTip = Mode, server, connections, switching rules, startup, games and more
+Mini = Mini
+MiniTip = A small always-on-top strip for while you play (Ctrl+Alt+M)
+CurrentPing = CURRENT PING
+NotMonitoring = Not monitoring
+SubPrimary = on {link}
+SubBackup = on {link} (backup) · {primary} {primaryPing}
+SubVpn = VPN on {link} · ping outside the VPN
+SubHeld = {status} · your pick
+Resume = Resume automatic switching
+Change = Change
+ChangeTip = Change what NetPulse watches and when it switches
+Start = Start monitoring
+Stop = Stop monitoring
+Stopping = Stopping…
+Restarting = Restarting…
+Activity = ACTIVITY
+CardTip = Right-click while monitoring to switch to this connection.
+CardUse = Use {link} now
+CardStay = Stay on {link}
+# Two connections with the same name get a number: "Wi-Fi (2)".
+DuplicateName = {name} ({number})
+
+[Status]
+# The pill at the top of the dashboard.
+Idle = IDLE
+Monitoring = MONITORING
+OnBackup = ON BACKUP
+Vpn = VPN · {link}
+Held = HELD · {link}
+Stopping = STOPPING
+Restarting = RESTARTING
+
+[Setup]
+# The card on the dashboard that sums up the setup.
+NoConnections = no connections picked
+GameTitle = Game server · {server}
+GameTitleEmpty = Game server · none set yet
+GameDetail = {connections}. Switches after {checks} {checks|check|checks} over {threshold} ms. Checks every {interval} s.
+VpnTitle = VPN mode · testing {address}
+VpnDetail = {connections}. Moves the VPN when another connection is {margin} ms faster for {checks} {checks|check|checks} in a row. Checks every {interval} s.
+
+[Stats]
+WindowTitle = NetPulse Session stats
+Empty = No session yet. Stats appear once monitoring starts.
+HeaderRunning = Monitoring since {start} ({duration}), {switches} {switches|switch|switches}
+HeaderStopped = Session {start}–{end} ({duration}), {switches} {switches|switch|switches}
+WholeSession = Whole session
+Last15 = Last 15 minutes
+Last5 = Last 5 minutes
+Last1 = Last minute
+ColumnConnection = Connection
+ColumnAverage = Average
+ColumnBest = Best
+ColumnWorst = Worst
+Column95 = 95%
+ColumnJitter = Jitter
+ColumnLoss = Loss
+ColumnActive = Time active
+ColumnChecks = Checks
+Switches = Switches
+ColumnTime = Time
+ColumnFrom = From
+ColumnTo = To
+ColumnReason = Reason
+ExportChecks = Export checks (CSV)…
+ExportSwitches = Export switches (CSV)…
+OpenLogFolder = Open log folder
+Close = Close
+None = —
+Ms = {value} ms
+Percent = {value}%
+Hours = {hours}h {minutes}m
+Minutes = {minutes}m {seconds}s
+Seconds = {seconds}s
+CsvFilter = CSV files (*.csv)
+SaveFailed = Couldn't save the file: {error}
+
+[SettingsWindow]
+Title = NetPulse Settings
+NavMode = Mode & server
+NavConnections = Connections
+NavSwitching = Switching
+NavStartup = Startup & games
+NavMini = Mini strip & keys
+NavLog = Log
+TitleMode = Mode & server
+TitleConnections = Connections
+TitleSwitching = Switching
+TitleStartup = Startup & games
+TitleMini = Mini strip & shortcuts
+TitleLog = Log
+SaveRestart = Save & restart monitoring
+RestartBanner = Monitoring is on. Changes on this page apply when it restarts.
+
+[Mode]
+Heading = What should NetPulse do?
+GameTitle = Game server
+GameDescription = Use your primary connection, and switch to a backup when the ping to your game server gets too high.
+VpnTitle = VPN
+VpnDescription = Keep your VPN running over whichever connection is faster right now.
+ServerHeading = Game server
+ServerTitle = Server to ping
+ServerDescription = A host name or IP address. List several, separated by commas, and each check uses their median. Presets has Epic Games' regional servers and public DNS.
+Presets = Presets  ▾
+VpnHeading = VPN test address
+VpnAddressTitle = Address to ping outside the VPN
+VpnAddressDescription = An IP address excluded from your VPN (in ProtonVPN: Split tunneling → IP addresses). Every connection pings it directly, which shows how fast each one is. List several, separated by commas.
+
+[Presets]
+Item = {name}   ·   {address}
+Save = Save the current server as a preset…
+Remove = Remove a preset
+RestoreDefaults = Restore the default presets
+SaveTitle = Save preset
+SavePrompt = A name for {server}:
+EpicNaEast = Epic · NA East
+EpicNaCentral = Epic · NA Central
+EpicNaWest = Epic · NA West
+EpicEurope = Epic · Europe
+EpicOceania = Epic · Oceania
+EpicBrazil = Epic · Brazil
+EpicAsia = Epic · Asia
+EpicMiddleEast = Epic · Middle East
+Cloudflare = Cloudflare DNS
+Google = Google DNS
+Quad9 = Quad9 DNS
+
+[Switching]
+WhenHeading = When to switch
+ThresholdTitle = Ping threshold (ms)
+ThresholdDescription = A check slower than this counts as a bad check.
+ThresholdDescriptionVpn = Pings above this show in amber. In VPN mode it doesn't cause a switch by itself.
+FailuresTitle = Bad checks before switching
+FailuresDescription = How many bad checks in a row before NetPulse switches to a backup. A connection that drops switches straight away.
+FailuresTitleVpn = Faster checks before moving the VPN
+FailuresDescriptionVpn = How many checks in a row another connection has to be faster before the VPN moves to it.
+MarginTitle = Margin (ms)
+MarginDescription = When no connection is under the threshold, how much faster another one must be before NetPulse moves to it.
+MarginDescriptionVpn = How much faster another connection must be to count as faster.
+BackHeading = Switching back to a better connection
+StableTitle = Good checks before switching back
+StableDescription = How many good checks in a row a higher-ranked connection needs before it takes back over.
+ReturnMarginTitle = Switch-back margin (ms)
+ReturnMarginDescription = How far under the threshold those checks must be, so a connection hovering at the limit doesn't flip back and forth.
+CheckHeading = How each check works
+IntervalTitle = Check every (seconds)
+IntervalDescription = As often as every 0.25 seconds.
+PingsTitle = Pings per check
+PingsDescription = Several pings per check use the median, so one stray spike or drop doesn't count.
+MethodTitle = Test with
+MethodDescription = TCP connect is for servers that ignore pings.
+MethodIcmp = ICMP ping
+MethodTcp = TCP connect
+PortTitle = TCP port
+PortDescription = The port TCP connect times a connection to.
+
+[Startup]
+Heading = Startup
+WithWindowsTitle = Start NetPulse when I sign in to Windows
+WithWindowsDescription = Runs with the admin rights NetPulse needs, without a prompt.
+OpenTitle = When started with Windows, open
+OpenDashboard = The dashboard
+OpenTray = The tray only
+OpenMini = The mini strip
+MonitorOnLaunchTitle = Start monitoring as soon as NetPulse opens
+EnableFailed = Couldn't set up starting with Windows: {error}
+DisableFailed = Couldn't remove starting with Windows: {error}
+GamesHeading = Games
+GamesToggleTitle = Monitor while a game is running
+GamesToggleDescription = Starts when one of these games opens and stops when it closes.
+GamesListTitle = Games
+GamesListDescription = One program name per line, without .exe (for example FortniteClient-Win64-Shipping).
+AddRunningApp = Add a running app  ▾
+NoRunningApps = (no apps with a window found)
+
+[MiniStrip]
+Heading = Mini strip
+OpacityTitle = Opacity (%)
+ShowAllTitle = Show every connection's ping
+ShowAllDescription = Otherwise just the active connection.
+LockTitle = Lock its position
+ClickThroughTitle = Click-through
+ClickThroughDescription = Clicks go to the game underneath. Turn it off from the tray menu or with Ctrl+Alt+T.
+KeysHeading = Keyboard shortcuts
+KeysTitle = Enable keyboard shortcuts
+KeysDescription = They work anywhere in Windows, even in a game.
+KeyMini = Mini strip / dashboard
+KeyStartStop = Start or stop monitoring
+KeyNext = Switch to the next connection
+KeyResume = Resume automatic switching
+KeyClickThrough = Mini strip click-through
+
+[LogPage]
+Heading = Log
+VerboseTitle = Log every check
+VerboseDescription = Otherwise the log shows changes, plus a summary each minute.
+FileTitle = Save the log to a file
+FileDescription = One file per day, kept for two weeks.
+FilesTitle = Log files
+OpenFolder = Open folder
+
+[Connections]
+Heading = Your connections
+ListTitle = In order of preference
+ListDescription = The first is your primary. The others are backups, used in this order. Naming them is optional (for example "Phone" for a USB tether).
+TypesHeading = Show more adapter types
+TypeVirtualMachine = Virtual machine
+TypeVpn = VPN
+TypeBluetooth = Bluetooth
+TypeWifiDirect = Wi-Fi Direct
+TypeOther = Other
+TypeCount = {type} ({count})
+TypesNote = Only real Ethernet and Wi-Fi adapters are listed unless you turn these on. The number is how many of each this PC has.
+ListFailed = Couldn't list the network adapters: {error}
+# The connection list itself.
+Primary = Primary
+Backup = Backup
+BackupN = Backup {number}
+Add = +  Add a backup connection
+MoveUp = Move up (higher priority)
+MoveDown = Move down (lower priority)
+Remove = Remove this connection
+NameTip = Your own name for this connection (optional)
+NamePlaceholder = Name
+NotFound = {name} (not found)
+AdapterChoice = {name} ({status})
+AdapterChoiceDetail = {name} ({status}) · {description}
+StatusUp = Up
+StatusDown = Down
+
+[Cards]
+Primary = PRIMARY
+Backup = BACKUP
+BackupN = BACKUP {number}
+Active = ACTIVE
+Held = HELD
+NoAdapter = No adapter selected
+RoleAndAdapter = {role} · {adapter}
+
+[Graph]
+Unit = ms
+Empty = Ping history appears here once monitoring starts
+
+[Mini]
+Idle = Idle
+Active = {link}  {ping}
+LinkPing = {link} {ping}
+NoReply = —
+Start = Start monitoring
+Stop = Stop monitoring
+Restore = Back to the dashboard
+
+[Tray]
+Tip = NetPulse: {link} {ping}
+TipIdle = NetPulse: Idle
+Show = Show NetPulse
+Mini = Mini mode
+Stats = Session stats
+Settings = Settings…
+Start = Start monitoring
+Stop = Stop monitoring
+SwitchTo = Switch to
+Resume = Resume automatic switching
+ClickThrough = Mini strip click-through
+Exit = Exit
+
+[Log]
+Ready = Ready. Check the setup below (Change opens Settings), then press Start monitoring.
+SettingsUnreadable = Couldn't read saved settings, using defaults: {error}
+SaveFailed = Couldn't save settings: {error}
+FewAdapters = Fewer than two network adapters found. Pick your connections in Settings → Connections.
+AdaptersFailed = Error loading adapters: {error}
+LastMinute = Last minute: {summary}
+ManualSwitch = Switching to {link} as you asked...
+WaitingForRestore = Starting once last session's adapter priority has been restored...
+NeedServer = Enter a game server to ping first.
+NeedTwoConnections = Pick at least two connections first.
+DuplicateAdapter = Each connection needs a different adapter.
+TunnelPicked = In VPN mode, pick the real connections the VPN runs over, not the VPN tunnel "{tunnel}". For example, your Wi-Fi adapter and your USB tether.
+Stopped = Monitoring stopped.
+Stopping = Stopping...
+Restarting = Restarting monitoring to apply the new settings...
+StartingAgain = Starting again with the new settings...
+LeftoverRestore = NetPulse didn't shut down cleanly last time. Restoring automatic adapter priority...
+VerboseOn = Logging every check.
+VerboseOff = Logging changes only, plus a summary each minute.
+SettingsSaved = Settings saved.
+SettingsSavedLater = Settings saved. Mode, connections and switching changes apply the next time monitoring starts.
+ClickThroughOn = Mini strip click-through on: clicks go to whatever is underneath it. Ctrl+Alt+T or the tray menu turns it off.
+ClickThroughOff = Mini strip click-through off.
+GameClosed = {game} closed, so monitoring stops.
+GameStarted = {game} is running, so monitoring starts.
+HotkeysTaken = Couldn't use {keys}: another app already uses them.
+Summary ={link} avg {average} ms, {loss}% loss
+SummaryJitter = {link} avg {average} ms, jitter {jitter} ms, {loss}% loss
+SummaryNoReplies = {link} no replies, {loss}% loss

@@ -20,7 +20,7 @@ namespace NetPulse
         // Returns null on success, otherwise what went wrong.
         public static string? Enable()
         {
-            string exe = Environment.ProcessPath ?? throw new InvalidOperationException("Can't tell where NetPulse.exe is.");
+            string exe = Environment.ProcessPath ?? throw new InvalidOperationException(T("Errors.NoExePath"));
             string user = WindowsIdentity.GetCurrent().Name;
             string xml = $"""
                 <?xml version="1.0" encoding="UTF-16"?>
@@ -84,7 +84,7 @@ namespace NetPulse
         }
 
         private static string FirstLine(string output, int exitCode) =>
-            output.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? $"schtasks exit code {exitCode}";
+            output.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? T("Errors.SchtasksExit", ("code", exitCode));
 
         private static (int ExitCode, string Output) RunSchtasks(params string[] arguments)
         {
@@ -101,7 +101,7 @@ namespace NetPulse
                 {
                     startInfo.ArgumentList.Add(argument);
                 }
-                using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Couldn't start schtasks.");
+                using var process = Process.Start(startInfo) ?? throw new InvalidOperationException(T("Errors.NoSchtasks"));
                 var stdout = process.StandardOutput.ReadToEndAsync();
                 string error = process.StandardError.ReadToEnd();
                 process.WaitForExit(10_000);

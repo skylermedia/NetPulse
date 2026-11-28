@@ -50,7 +50,7 @@ namespace NetPulse
                     size += 4096;
                     table = Marshal.AllocHGlobal(size);
                 }
-                throw new InvalidOperationException("The connection table kept changing size.");
+                throw new InvalidOperationException(T("Errors.TableChanging"));
             }
             finally
             {

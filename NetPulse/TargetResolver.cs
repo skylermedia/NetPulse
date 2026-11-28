@@ -60,7 +60,7 @@ namespace NetPulse
                 var fresh = await ResolveAsync(token);
                 if (!fresh.Equals(address))
                 {
-                    log($"{host} now points to {fresh} (was {address}).");
+                    log(T("Monitor.ServerMoved", ("host", host), ("address", fresh), ("old", address)));
                 }
                 address = fresh;
                 refreshFailing = false;
@@ -74,7 +74,7 @@ namespace NetPulse
                 if (!refreshFailing)
                 {
                     refreshFailing = true;
-                    log($"Couldn't look up {host} again ({ex.Message}); still using {address}.");
+                    log(T("Monitor.LookupFailed", ("host", host), ("error", ex.Message), ("address", address)));
                 }
             }
             finally
@@ -90,7 +90,7 @@ namespace NetPulse
             var addresses = await Dns.GetHostAddressesAsync(host, token);
             return addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
                 ?? addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetworkV6)
-                ?? throw new InvalidOperationException($"No address found for {host}.");
+                ?? throw new InvalidOperationException(T("Errors.NoAddress", ("host", host)));
         }
     }
 }

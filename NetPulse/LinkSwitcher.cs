@@ -24,10 +24,10 @@ namespace NetPulse
         public LinkSwitcher(Action<string, LogLevel> log) => this.log = log;
 
         public Task PreferAsync(Link preferred, IReadOnlyList<Link> links) =>
-            ApplyMetricsAsync(MetricsFor(preferred, links), "set adapter priority");
+            ApplyMetricsAsync(MetricsFor(preferred, links), T("Switcher.ActionPrefer"));
 
         public Task RestoreAutomaticAsync(IEnumerable<string> adapters) =>
-            ApplyMetricsAsync(adapters.Select(adapter => (adapter, (int?)null)).ToList(), "restore automatic adapter priority");
+            ApplyMetricsAsync(adapters.Select(adapter => (adapter, (int?)null)).ToList(), T("Switcher.ActionRestore"));
 
         private static List<(string Adapter, int? Metric)> MetricsFor(Link preferred, IReadOnlyList<Link> links)
         {
@@ -97,28 +97,28 @@ namespace NetPulse
             {
                 // The old link dropped out completely, taking its routes with it; the VPN client
                 // re-pins to the remaining link by itself.
-                log($"{from.Label} has no gateway (disconnected), so the VPN will reconnect over {to.Label} on its own.", LogLevel.Info);
+                log(T("Switcher.NoGatewayFrom", ("from", from.Label), ("to", to.Label)), LogLevel.Info);
                 return;
             }
             if (outcome == RouteControl.MoveOutcome.NoGatewayTo)
             {
-                log($"Couldn't move the VPN connection: {to.Label} has no gateway.", LogLevel.Warn);
+                log(T("Switcher.NoGatewayTo", ("to", to.Label)), LogLevel.Warn);
                 return;
             }
             foreach (var address in moved)
             {
-                log($"Moved pinned route {address}/32 from {from.Label} to {to.Label}.", LogLevel.Info);
+                log(T("Switcher.MovedRoute", ("address", address), ("from", from.Label), ("to", to.Label)), LogLevel.Info);
             }
             if (moved.Count == 0)
             {
-                log($"No VPN server route was pinned to {from.Label}, so there was nothing to move.", LogLevel.Info);
+                log(T("Switcher.NoRoute", ("from", from.Label)), LogLevel.Info);
                 return;
             }
 
             var (reset, names) = await Task.Run(() => VpnDetector.ResetVpnConnections(from, moved.ToHashSet()));
             log(reset > 0
-                ? $"Reset {reset} connection(s) of {names} on {from.Label} so the VPN reconnects over {to.Label}."
-                : $"Found no VPN connection on {from.Label} to reset. Is the VPN using a TCP protocol?",
+                ? T("Switcher.Reset", ("count", reset), ("names", names), ("from", from.Label), ("to", to.Label))
+                : T("Switcher.NothingToReset", ("from", from.Label)),
                 reset > 0 ? LogLevel.Info : LogLevel.Warn);
         }
 
@@ -137,7 +137,7 @@ namespace NetPulse
                 "New-NetRoute -InterfaceAlias $to -DestinationPrefix $prefix -NextHop $gwTo -RouteMetric $metric -PolicyStore ActiveStore | Out-Null }; " +
                 "Write-Output \"MOVED $prefix\" }";
 
-            string output = await RunPowerShellAsync(script, $"move the VPN to {to.Label}");
+            string output = await RunPowerShellAsync(script, T("Switcher.ActionMove", ("to", to.Label)));
             var lines = output.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
             if (lines.Contains("NOGATEWAY-FROM"))
             {
@@ -163,7 +163,7 @@ namespace NetPulse
             if (!reportedNativeFailure)
             {
                 reportedNativeFailure = true;
-                log($"Couldn't change the network settings directly ({error}). Using PowerShell instead, which is slower.", LogLevel.Warn);
+                log(T("Switcher.UsingPowerShell", ("error", error)), LogLevel.Warn);
             }
         }
 
@@ -195,7 +195,7 @@ namespace NetPulse
                 startInfo.ArgumentList.Add("$ErrorActionPreference = 'Stop'; " + script);
 
                 using var process = Process.Start(startInfo)
-                    ?? throw new InvalidOperationException("Could not start PowerShell.");
+                    ?? throw new InvalidOperationException(T("Errors.NoPowerShell"));
                 var stdout = process.StandardOutput.ReadToEndAsync();
                 var stderr = process.StandardError.ReadToEndAsync();
                 await process.WaitForExitAsync();
@@ -205,13 +205,14 @@ namespace NetPulse
                 if (process.ExitCode != 0)
                 {
                     string firstLine = error.Split('\n').FirstOrDefault()?.Trim() ?? "";
-                    log($"Failed to {action}: {(firstLine.Length > 0 ? firstLine : $"exit code {process.ExitCode}")}", LogLevel.Error);
+                    log(T("Switcher.Failed", ("action", action),
+                        ("error", firstLine.Length > 0 ? firstLine : T("Switcher.ExitCode", ("code", process.ExitCode)))), LogLevel.Error);
                 }
                 return output;
             }
             catch (Exception ex)
             {
-                log($"Failed to {action}: {ex.Message}", LogLevel.Error);
+                log(T("Switcher.Failed", ("action", action), ("error", ex.Message)), LogLevel.Error);
                 return "";
             }
         }

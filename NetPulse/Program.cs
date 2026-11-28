@@ -31,6 +31,9 @@ namespace NetPulse
             }
             using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
 
+            // All the app's words, from AppText.txt (built into the app).
+            AppText.Load();
+
             // Each ping waits on a thread-pool thread, and a check can send a few dozen at once
             // (several connections × pings × servers). Having the threads ready up front means
             // none of them waits for the pool to grow.

@@ -142,9 +142,12 @@ namespace NetPulse
         public string OneLineSummary(TimeSpan window) => string.Join(" · ", links.Select(history =>
         {
             var summary = Summarize(history, window);
-            string average = summary.Average is { } avg ? $"avg {avg:0} ms" : "no replies";
-            string jitter = summary.Jitter is { } j ? $", jitter {j:0} ms" : "";
-            return $"{history.Link.Label} {average}{jitter}, {summary.LossPercent:0.#}% loss";
+            string loss = summary.LossPercent.ToString("0.#");
+            return summary.Average is not { } avg
+                ? T("Log.SummaryNoReplies", ("link", history.Link.Label), ("loss", loss))
+                : summary.Jitter is { } jitter
+                    ? T("Log.SummaryJitter", ("link", history.Link.Label), ("average", avg.ToString("0")), ("jitter", jitter.ToString("0")), ("loss", loss))
+                    : T("Log.Summary", ("link", history.Link.Label), ("average", avg.ToString("0")), ("loss", loss));
         }));
 
         public void ExportChecks(string path)

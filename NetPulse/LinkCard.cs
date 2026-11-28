@@ -43,9 +43,9 @@ namespace NetPulse
 
         private static string RoleFor(int rank) => rank switch
         {
-            0 => "PRIMARY",
-            1 => "BACKUP",
-            _ => $"BACKUP {rank}"
+            0 => T("Cards.Primary"),
+            1 => T("Cards.Backup"),
+            _ => T("Cards.BackupN", ("number", rank))
         };
 
         protected override void OnPaint(PaintEventArgs e)
@@ -89,7 +89,7 @@ namespace NetPulse
             int badgeLeft = Width - pad;
             if (state.IsActive)
             {
-                string badge = state.Held ? "HELD" : "ACTIVE";
+                string badge = state.Held ? T("Cards.Held") : T("Cards.Active");
                 var size = TextRenderer.MeasureText(g, badge, Theme.SmallBold);
                 var badgeRect = new RectangleF(Width - pad - size.Width - 10 * scale, pad, size.Width + 10 * scale, size.Height + 2 * scale);
                 using var badgePath = Theme.RoundedRect(badgeRect, badgeRect.Height / 2);
@@ -106,9 +106,9 @@ namespace NetPulse
                 TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
             // Role tag under the name, with the adapter name.
-            string adapter = string.IsNullOrEmpty(state.AdapterName) ? "No adapter selected" : state.AdapterName;
+            string adapter = string.IsNullOrEmpty(state.AdapterName) ? T("Cards.NoAdapter") : state.AdapterName;
             string role = RoleFor(state.Rank);
-            string tag = adapter.Equals(state.LinkName, StringComparison.OrdinalIgnoreCase) ? role : $"{role} · {adapter}";
+            string tag = adapter.Equals(state.LinkName, StringComparison.OrdinalIgnoreCase) ? role : T("Cards.RoleAndAdapter", ("role", role), ("adapter", adapter));
             var roleRect = new Rectangle(nameX, pad + (int)(20 * scale), Width - nameX - pad, (int)(16 * scale));
             TextRenderer.DrawText(g, tag, Theme.Small, roleRect, Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
@@ -117,7 +117,7 @@ namespace NetPulse
             Color valueColor;
             if (!state.AdapterUp)
             {
-                value = "Down";
+                value = T("Ping.ValueDown");
                 valueColor = Theme.Bad;
             }
             else if (state.Ping is { } last)
@@ -127,7 +127,7 @@ namespace NetPulse
             }
             else
             {
-                value = "— ms";
+                value = T("Ping.ValueNone");
                 valueColor = Theme.Muted;
             }
             var valueSize = TextRenderer.MeasureText(g, value, Theme.CardValue);
@@ -136,7 +136,7 @@ namespace NetPulse
             // Packet loss next to the value, when there was any.
             if (state.AdapterUp && state.Ping is { Lost: > 0, Sent: > 1 } lossy)
             {
-                string loss = $"{lossy.LossPercent:0}% loss";
+                string loss = T("Ping.Loss", ("loss", lossy.LossPercent.ToString("0")));
                 var lossSize = TextRenderer.MeasureText(g, loss, Theme.Small);
                 TextRenderer.DrawText(g, loss, Theme.Small,
                     new Point(pad + valueSize.Width, Height - pad - lossSize.Height), Theme.Warn);

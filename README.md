@@ -162,6 +162,24 @@ To run or build NetPulse, you’ll need:
 
 ---
 
+## ✏️ Editing the App's Text
+
+Every word NetPulse shows (labels, buttons, tips, log lines, notifications and error messages) lives in one plain text file, [`NetPulse/AppText.txt`](NetPulse/AppText.txt), grouped by screen. It's built into the app, so rebuild after changing it.
+
+```ini
+[Dashboard]
+Start = Start monitoring
+SubBackup = on {link} (backup) · {primary} {primaryPing}
+```
+
+- Change the text after the `=`, and keep the key before it. Code asks for a line by key: `T("Dashboard.Start")`.
+- Words in `{braces}` are filled in by the code. Keep them, though you can move them around in the sentence.
+- `{checks|check|checks}` picks the first word when the number is 1 and the second otherwise.
+- `\n` starts a new line, and lines starting with `#` are notes.
+- A key the code asks for that's missing from the file shows on screen as `[Section.Key]`. When you add text to the code, add its line to the file too.
+
+---
+
 ## 📦 Building as a Single File
 
 To distribute NetPulse as a single executable that runs without installing .NET:

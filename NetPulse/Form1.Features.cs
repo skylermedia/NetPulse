@@ -62,13 +62,13 @@ namespace NetPulse
                 SaveSettings();
                 if (wasVerbose != settings.VerboseLog)
                 {
-                    Log(settings.VerboseLog ? "Logging every check." : "Logging changes only, plus a summary each minute.");
+                    Log(settings.VerboseLog ? T("Log.VerboseOn") : T("Log.VerboseOff"));
                 }
 
                 if (monitorTask == null)
                 {
                     ResetDashboard();
-                    Log("Settings saved.");
+                    Log(T("Log.SettingsSaved"));
                 }
                 else if (form.RestartRequested)
                 {
@@ -76,7 +76,7 @@ namespace NetPulse
                 }
                 else
                 {
-                    Log("Settings saved. Mode, connections and switching changes apply the next time monitoring starts.");
+                    Log(T("Log.SettingsSavedLater"));
                 }
             }
             finally
@@ -107,8 +107,8 @@ namespace NetPulse
             ApplyAppOptions();
             SaveSettings();
             Log(settings.MiniClickThrough
-                ? "Mini strip click-through on: clicks go to whatever is underneath it. Ctrl+Alt+T or the tray menu turns it off."
-                : "Mini strip click-through off.");
+                ? T("Log.ClickThroughOn")
+                : T("Log.ClickThroughOff"));
         }
 
         // ---------------------------------------------------------------- Games
@@ -143,7 +143,7 @@ namespace NetPulse
                     if (autoStartedFor is { } game && monitorTask != null)
                     {
                         autoStartedFor = null;
-                        Log($"{game} closed, so monitoring stops.");
+                        Log(T("Log.GameClosed", ("game", game)));
                         StopMonitoring();
                     }
                     autoStartedFor = null;
@@ -151,7 +151,7 @@ namespace NetPulse
                 else if (monitorTask == null && !startPending && !gameSuppressed && autoStartedFor == null)
                 {
                     autoStartedFor = running;
-                    Log($"{running} is running, so monitoring starts.");
+                    Log(T("Log.GameStarted", ("game", running)));
                     ToggleMonitoring();
                 }
             }
@@ -231,7 +231,7 @@ namespace NetPulse
             }
             if (taken.Count > 0)
             {
-                Log($"Couldn't use {string.Join(", ", taken)}: another app already uses them.", LogLevel.Warn);
+                Log(T("Log.HotkeysTaken", ("keys", string.Join(", ", taken))), LogLevel.Warn);
             }
         }
 

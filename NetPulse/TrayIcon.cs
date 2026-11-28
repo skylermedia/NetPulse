@@ -32,15 +32,15 @@ namespace NetPulse
         {
             menu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
             Theme.StyleMenu(menu);
-            var showItem = new ToolStripMenuItem("Show NetPulse", null, (_, _) => ShowRequested?.Invoke(this, EventArgs.Empty));
-            var miniItem = new ToolStripMenuItem("Mini mode", null, (_, _) => MiniRequested?.Invoke(this, EventArgs.Empty));
-            var statsItem = new ToolStripMenuItem("Session stats", null, (_, _) => StatsRequested?.Invoke(this, EventArgs.Empty));
-            var settingsItem = new ToolStripMenuItem("Settings…", null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
-            toggleItem = new ToolStripMenuItem("Start monitoring", null, (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty));
-            switchItem = new ToolStripMenuItem("Switch to") { Enabled = false };
-            resumeItem = new ToolStripMenuItem("Resume automatic switching", null, (_, _) => ResumeRequested?.Invoke(this, EventArgs.Empty)) { Visible = false };
-            clickThroughItem = new ToolStripMenuItem("Mini strip click-through", null, (_, _) => ClickThroughToggled?.Invoke(this, EventArgs.Empty));
-            var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
+            var showItem = new ToolStripMenuItem(T("Tray.Show"), null, (_, _) => ShowRequested?.Invoke(this, EventArgs.Empty));
+            var miniItem = new ToolStripMenuItem(T("Tray.Mini"), null, (_, _) => MiniRequested?.Invoke(this, EventArgs.Empty));
+            var statsItem = new ToolStripMenuItem(T("Tray.Stats"), null, (_, _) => StatsRequested?.Invoke(this, EventArgs.Empty));
+            var settingsItem = new ToolStripMenuItem(T("Tray.Settings"), null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
+            toggleItem = new ToolStripMenuItem(T("Tray.Start"), null, (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty));
+            switchItem = new ToolStripMenuItem(T("Tray.SwitchTo")) { Enabled = false };
+            resumeItem = new ToolStripMenuItem(T("Tray.Resume"), null, (_, _) => ResumeRequested?.Invoke(this, EventArgs.Empty)) { Visible = false };
+            clickThroughItem = new ToolStripMenuItem(T("Tray.ClickThrough"), null, (_, _) => ClickThroughToggled?.Invoke(this, EventArgs.Empty));
+            var exitItem = new ToolStripMenuItem(T("Tray.Exit"), null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
             switchItem.DropDown.BackColor = Theme.Surface;
             if (switchItem.DropDown is ToolStripDropDownMenu dropDown)
             {
@@ -61,7 +61,7 @@ namespace NetPulse
             notifyIcon = new NotifyIcon
             {
                 ContextMenuStrip = menu,
-                Text = "NetPulse",
+                Text = T("Dashboard.WindowTitle"),
                 Visible = true
             };
             notifyIcon.MouseDoubleClick += (_, e) =>
@@ -72,7 +72,7 @@ namespace NetPulse
                 }
             };
 
-            SetStatus(Theme.Muted, "NetPulse: Idle");
+            SetStatus(Theme.Muted, T("Tray.TipIdle"));
         }
 
         public void SetStatus(Color color, string tooltip)
@@ -98,7 +98,7 @@ namespace NetPulse
 
         public void SetMonitoring(bool monitoring)
         {
-            toggleItem.Text = monitoring ? "Stop monitoring" : "Start monitoring";
+            toggleItem.Text = monitoring ? T("Tray.Stop") : T("Tray.Start");
             if (!monitoring)
             {
                 SetLinks(Array.Empty<Link>(), null, false);

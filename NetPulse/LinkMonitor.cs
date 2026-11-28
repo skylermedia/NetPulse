@@ -110,7 +110,7 @@ namespace NetPulse
             {
                 held = null;
                 streaks.Clear();
-                Log("Automatic switching resumed.", LogLevel.Info);
+                Log(T("Monitor.Resumed"), LogLevel.Info);
             }
         }
 
@@ -138,7 +138,7 @@ namespace NetPulse
                     }
                     catch (Exception ex)
                     {
-                        Log($"Error: {ex.Message}", LogLevel.Error);
+                        Log(T("Common.Error", ("error", ex.Message)), LogLevel.Error);
                     }
 
                     // Checks start on a fixed rhythm however long each one took, so a slow check
@@ -183,16 +183,15 @@ namespace NetPulse
             string targets = string.Join(", ", options.Targets);
             if (VpnMode)
             {
-                Log($"VPN mode started. The VPN is {(tunnel != null ? "on" : "assumed to be on")} {active.Label}. " +
-                    $"Every link pings {targets} outside the VPN; the VPN moves after {options.MaxFailures} checks in a row " +
-                    $"where another link is at least {Math.Max(options.SwitchMarginMs, 1)} ms faster.", LogLevel.Info);
+                Log(T(tunnel != null ? "Monitor.VpnStarted" : "Monitor.VpnStartedAssumed", ("link", active.Label), ("targets", targets),
+                    ("checks", options.MaxFailures), ("margin", Math.Max(options.SwitchMarginMs, 1))), LogLevel.Info);
             }
             else
             {
-                string ranking = string.Join(" → ", links.Select(l => l.Label));
-                Log($"Monitoring started on {active.Label} (order: {ranking}), testing {targets}.", LogLevel.Info);
+                string ranking = string.Join($" {T("Common.OrderArrow")} ", links.Select(l => l.Label));
+                Log(T("Monitor.Started", ("link", active.Label), ("order", ranking), ("targets", targets)), LogLevel.Info);
             }
-            Switched?.Invoke(new SwitchEvent(DateTime.Now, null, active, "Monitoring started.", false));
+            Switched?.Invoke(new SwitchEvent(DateTime.Now, null, active, T("Reasons.Started"), false));
         }
 
         private async Task CheckAsync(ProbeSettings probe, CancellationToken token)
@@ -250,7 +249,7 @@ namespace NetPulse
             }
             if (addresses.Count == 0)
             {
-                throw lastError ?? new InvalidOperationException("No server to test.");
+                throw lastError ?? new InvalidOperationException(T("Monitor.NoServer"));
             }
             return addresses;
         }
@@ -266,12 +265,12 @@ namespace NetPulse
             {
                 failureCount = 0;
                 warnedNoBetterLink = false;
-                Log($"Using {active.Label}: {current.Ping.Format()}", LogLevel.Good, verbose: true);
+                Log(T("Monitor.Using", ("link", active.Label), ("ping", current.Ping.Format())), LogLevel.Good, verbose: true);
             }
             else if (current.Ping.Blocked)
             {
                 // A blocked test says nothing about the link, so it never counts toward a switch.
-                Log($"Couldn't test {active.Label}: the test was blocked on this PC.", LogLevel.Warn, verbose: true);
+                Log(T("Monitor.Blocked", ("link", active.Label)), LogLevel.Warn, verbose: true);
             }
             else
             {
@@ -279,22 +278,23 @@ namespace NetPulse
                 // The count stops at MaxFailures, so once a better link appears it switches at once.
                 failureCount = current.Up ? Math.Min(failureCount + 1, options.MaxFailures) : options.MaxFailures;
                 Log(current.Up
-                    ? $"{active.Label} issue ({failureCount}/{options.MaxFailures}): {current.Ping.Format()}"
-                    : $"{active.Label} adapter is down.", LogLevel.Warn);
+                    ? T("Monitor.Issue", ("link", active.Label), ("count", failureCount), ("max", options.MaxFailures), ("ping", current.Ping.Format()))
+                    : T("Monitor.AdapterDown", ("link", active.Label)), LogLevel.Warn);
 
                 if (failureCount >= options.MaxFailures)
                 {
                     if (BestAlternative(statuses, current) is { } better)
                     {
                         string reason = !current.Up
-                            ? $"{active.Label} adapter went down."
+                            ? T("Reasons.AdapterDown", ("link", active.Label))
                             : current.Ping.Success
-                                ? $"{active.Label} ping was {current.Ping.RoundtripTime} ms, over the {threshold} ms limit; {better.Link.Label} is {better.Ping.Format()}."
-                                : $"{active.Label} stopped replying; {better.Link.Label} is {better.Ping.Format()}.";
+                                ? T("Reasons.OverLimit", ("link", active.Label), ("ping", current.Ping.RoundtripTime), ("threshold", threshold),
+                                    ("better", better.Link.Label), ("betterPing", better.Ping.Format()))
+                                : T("Reasons.NoReply", ("link", active.Label), ("better", better.Link.Label), ("betterPing", better.Ping.Format()));
                         if (held != null)
                         {
                             held = null;
-                            reason += " Your manual choice was released.";
+                            reason += " " + T("Reasons.HoldReleased");
                         }
                         await SwitchToAsync(better.Link, reason, ToolTipIcon.Warning);
                         return;
@@ -302,13 +302,12 @@ namespace NetPulse
 
                     // Switching to a link that's down or slower would only make things worse.
                     string others = string.Join(", ", statuses.Where(s => s.Link != active)
-                        .Select(s => $"{s.Link.Label} {(s.Up ? s.Ping.Format() : "down")}"));
-                    Log($"Staying on {active.Label}: no other link is doing any better ({others}).", LogLevel.Warn);
+                        .Select(s => $"{s.Link.Label} {(s.Up ? s.Ping.Format() : T("Ping.Down"))}"));
+                    Log(T("Monitor.Staying", ("link", active.Label), ("others", others)), LogLevel.Warn);
                     if (!warnedNoBetterLink)
                     {
                         warnedNoBetterLink = true;
-                        Notified?.Invoke("All connections are struggling",
-                            $"{active.Label} is failing, but no other connection is doing better, so NetPulse is staying on {active.Label}.",
+                        Notified?.Invoke(T("Notifications.StrugglingTitle"), T("Notifications.StrugglingText", ("link", active.Label)),
                             ToolTipIcon.Warning);
                     }
                 }
@@ -331,11 +330,14 @@ namespace NetPulse
                 streaks[status.Link] = streak;
                 if (stable)
                 {
-                    Log($"{status.Link.Label} check ({Math.Min(streak, options.StableChecks)}/{options.StableChecks}): {status.Ping.Format()}", LogLevel.Info);
+                    Log(T("Monitor.StableCheck", ("link", status.Link.Label), ("count", Math.Min(streak, options.StableChecks)),
+                        ("max", options.StableChecks), ("ping", status.Ping.Format())), LogLevel.Info);
                 }
                 else
                 {
-                    Log(status.Up ? $"{status.Link.Label} is: {status.Ping.Format()}" : $"{status.Link.Label} adapter is down.", LogLevel.Warn, verbose: true);
+                    Log(status.Up
+                        ? T("Monitor.LinkIs", ("link", status.Link.Label), ("ping", status.Ping.Format()))
+                        : T("Monitor.AdapterDown", ("link", status.Link.Label)), LogLevel.Warn, verbose: true);
                 }
                 if (promote == null && streak >= options.StableChecks)
                 {
@@ -344,7 +346,7 @@ namespace NetPulse
             }
             if (promote != null)
             {
-                await SwitchToAsync(promote, $"{promote.Label} was stable for {options.StableChecks} checks in a row.", ToolTipIcon.Info);
+                await SwitchToAsync(promote, T("Reasons.Stable", ("link", promote.Label), ("checks", options.StableChecks)), ToolTipIcon.Info);
             }
         }
 
@@ -391,14 +393,15 @@ namespace NetPulse
                 if (faster)
                 {
                     anyFaster = true;
-                    Log($"{other.Link.Label} is faster ({Math.Min(streak, options.MaxFailures)}/{options.MaxFailures}): " +
-                        $"{other.Ping.Format()} vs {current.Ping.Format()} on {active.Label}", LogLevel.Warn);
+                    Log(T("Monitor.Faster", ("link", other.Link.Label), ("count", Math.Min(streak, options.MaxFailures)), ("max", options.MaxFailures),
+                        ("ping", other.Ping.Format()), ("activePing", current.Ping.Format()), ("active", active.Label)), LogLevel.Warn);
                 }
             }
             if (!anyFaster)
             {
-                string others = string.Join(" · ", statuses.Where(s => s.Link != active).Select(s => $"{s.Link.Label}: {s.Ping.Format()}"));
-                Log($"VPN on {active.Label}: {current.Ping.Format()} · {others}",
+                string others = string.Join(" · ", statuses.Where(s => s.Link != active)
+                    .Select(s => T("Monitor.VpnOther", ("link", s.Link.Label), ("ping", s.Ping.Format()))));
+                Log(T("Monitor.VpnStatus", ("link", active.Label), ("ping", current.Ping.Format()), ("others", others)),
                     current.Ping.Success ? LogLevel.Good : LogLevel.Warn, verbose: current.Ping.Success);
             }
 
@@ -415,12 +418,13 @@ namespace NetPulse
             if (ready != null)
             {
                 string reason = current.Ping.Success
-                    ? $"{ready.Link.Label} pinged in {ready.Ping.RoundtripTime} ms, {active.Label} took {current.Ping.RoundtripTime} ms."
-                    : $"{active.Label} stopped replying.";
+                    ? T("Reasons.VpnFaster", ("link", ready.Link.Label), ("ping", ready.Ping.RoundtripTime), ("active", active.Label),
+                        ("activePing", current.Ping.RoundtripTime))
+                    : T("Reasons.VpnNoReply", ("link", active.Label));
                 if (held != null)
                 {
                     held = null;
-                    reason += " Your manual choice was released.";
+                    reason += " " + T("Reasons.HoldReleased");
                 }
                 await SwitchToAsync(ready.Link, reason, ToolTipIcon.Info);
             }
@@ -438,8 +442,8 @@ namespace NetPulse
                 held = null;
                 streaks.Clear();
                 await switcher.PreferAsync(active, links);
-                Log($"The VPN is now running over {active.Label}; following it.", LogLevel.Info);
-                Switched?.Invoke(new SwitchEvent(DateTime.Now, from, active, "The VPN moved by itself.", false));
+                Log(T("Monitor.VpnFollow", ("link", active.Label)), LogLevel.Info);
+                Switched?.Invoke(new SwitchEvent(DateTime.Now, from, active, T("Reasons.VpnMoved"), false));
             }
         }
 
@@ -453,7 +457,7 @@ namespace NetPulse
             }
             catch (Exception ex)
             {
-                Log($"Failed to read the VPN's connection: {ex.Message}", LogLevel.Error);
+                Log(T("Monitor.VpnReadFailed", ("error", ex.Message)), LogLevel.Error);
                 return null;
             }
         }
@@ -465,11 +469,11 @@ namespace NetPulse
             held = choice;
             if (choice == active)
             {
-                Log($"Staying on {choice.Label} until you resume automatic switching (or it stops working).", LogLevel.Info);
+                Log(T("Monitor.StayingManual", ("link", choice.Label)), LogLevel.Info);
                 return;
             }
-            await SwitchToAsync(choice, "You picked it.", ToolTipIcon.Info, manual: true);
-            Log($"Holding {choice.Label} until you resume automatic switching (or it stops working).", LogLevel.Info);
+            await SwitchToAsync(choice, T("Reasons.Manual"), ToolTipIcon.Info, manual: true);
+            Log(T("Monitor.Holding", ("link", choice.Label)), LogLevel.Info);
         }
 
         private async Task SwitchToAsync(Link to, string reason, ToolTipIcon icon, bool manual = false)
@@ -485,14 +489,14 @@ namespace NetPulse
                 await switcher.MoveTunnelAsync(from, to, links);
                 followVpnAfter = DateTime.UtcNow.AddSeconds(FollowVpnGraceSeconds);
                 nextDetection = DateTime.UtcNow.AddSeconds(5);
-                Log($"Switched the VPN to {to.Label}", LogLevel.Switch);
-                Notified?.Invoke($"VPN moved to {to.Label}", reason, icon);
+                Log(T("Monitor.SwitchedVpn", ("link", to.Label)), LogLevel.Switch);
+                Notified?.Invoke(T("Notifications.VpnMovedTitle", ("link", to.Label)), reason, icon);
             }
             else
             {
                 await switcher.PreferAsync(to, links);
-                Log($"Switched to {to.Label}", LogLevel.Switch);
-                Notified?.Invoke(to.Rank == 0 ? $"Back on {to.Label}" : $"Switched to {to.Label}", reason, icon);
+                Log(T("Monitor.Switched", ("link", to.Label)), LogLevel.Switch);
+                Notified?.Invoke(T(to.Rank == 0 ? "Notifications.BackOnTitle" : "Notifications.SwitchedTitle", ("link", to.Label)), reason, icon);
             }
             Switched?.Invoke(new SwitchEvent(DateTime.Now, from, to, reason, manual));
         }
@@ -504,21 +508,14 @@ namespace NetPulse
             string targets = string.Join(", ", options.Targets);
             if (VpnMode)
             {
-                Log($"Pings to {targets} are being blocked outside the VPN, so NetPulse can't compare your connections. " +
-                    "Exclude that address from the VPN, then restart monitoring. In ProtonVPN: Settings → Split tunneling → " +
-                    $"Standard mode → IP addresses → add {targets}.", LogLevel.Warn);
-                Notified?.Invoke("NetPulse can't test your connections",
-                    $"Exclude {targets} from your VPN (split tunnelling IP addresses). The NetPulse log has details.", ToolTipIcon.Warning);
+                Log(T("Monitor.BlockedVpn", ("targets", targets)), LogLevel.Warn);
+                Notified?.Invoke(T("Notifications.CantTestTitle"), T("Notifications.CantTestVpn", ("targets", targets)), ToolTipIcon.Warning);
             }
             else
             {
                 string exe = Environment.ProcessPath ?? "NetPulse.exe";
-                Log("NetPulse's tests are being blocked on this PC, so it can't tell whether a connection works. " +
-                    "A VPN's firewall or kill switch does this. Exclude NetPulse from the VPN, then restart monitoring. " +
-                    $"In ProtonVPN: Settings → Split tunneling → Standard mode → add {exe}. " +
-                    "ProtonVPN blocks these pings even for excluded apps, so with ProtonVPN use VPN mode instead.", LogLevel.Warn);
-                Notified?.Invoke("NetPulse can't test your connections",
-                    "Its tests are blocked, probably by your VPN. The NetPulse log says how to fix it.", ToolTipIcon.Warning);
+                Log(T("Monitor.BlockedGame", ("exe", exe)), LogLevel.Warn);
+                Notified?.Invoke(T("Notifications.CantTestTitle"), T("Notifications.CantTestGame"), ToolTipIcon.Warning);
             }
         }
 
