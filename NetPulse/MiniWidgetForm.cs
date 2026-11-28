@@ -4,19 +4,32 @@ using System.Runtime.InteropServices;
 
 namespace NetPulse
 {
-    // Compact always-on-top strip for use while gaming: status dot, active link + ping,
-    // a mini graph, and start/stop + restore buttons. Drag anywhere on it to move it.
+    // Compact always-on-top strip for use while gaming: status dot, active link + ping (or every
+    // link's ping), a mini graph, and start/stop + restore buttons. Drag anywhere on it to move it,
+    // unless it's locked. It never takes focus, so clicking it doesn't pull you out of a game, and
+    // in click-through mode clicks go straight to whatever is underneath.
     internal sealed class MiniWidgetForm : Form
     {
+        private const int NarrowLabelWidth = 130;
+        private const int WideLabelWidth = 250;
+
         private readonly StatusDot statusDot = new();
         private readonly Label statusLabel = new();
         private readonly Button toggleButton = new();
         private readonly Button restoreButton = new();
         private readonly ToolTip toolTip = new();
+        private bool showAllLinks;
+        private bool locked;
+        private bool clickThrough;
+        private double opacity = 1;
+        private bool scaled;
+        private string summaryText = "Idle";
+        private string allLinksText = "Idle";
 
         public event EventHandler? RestoreRequested;
         public event EventHandler? ToggleRequested;
 
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public PingGraph Graph { get; } = new();
 
         public MiniWidgetForm()
@@ -28,16 +41,12 @@ namespace NetPulse
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            ClientSize = new Size(330, 44);
             BackColor = Theme.Surface;
             ForeColor = Theme.Text;
             Font = Theme.Body;
             Text = "NetPulse";
 
-            statusDot.Bounds = new Rectangle(12, 16, 12, 12);
-
             statusLabel.AutoSize = false;
-            statusLabel.Bounds = new Rectangle(30, 0, 130, 44);
             statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             statusLabel.Font = Theme.Bold;
             statusLabel.ForeColor = Theme.Text;
@@ -46,11 +55,10 @@ namespace NetPulse
 
             Graph.Compact = true;
             Graph.Capacity = 30;
-            Graph.Bounds = new Rectangle(164, 9, 90, 26);
             Graph.BackColor = Theme.Surface;
 
-            ConfigureButton(toggleButton, new Rectangle(260, 8, 28, 28), "▶", "Start monitoring");
-            ConfigureButton(restoreButton, new Rectangle(292, 8, 28, 28), "⤢", "Back to the dashboard");
+            ConfigureButton(toggleButton, "▶", "Start monitoring");
+            ConfigureButton(restoreButton, "⤢", "Back to the dashboard");
             toggleButton.Click += (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty);
             restoreButton.Click += (_, _) => RestoreRequested?.Invoke(this, EventArgs.Empty);
 
@@ -62,12 +70,69 @@ namespace NetPulse
                 draggable.MouseDown += BeginDrag;
             }
 
+            Relayout();
             ResumeLayout(false);
         }
 
-        private void ConfigureButton(Button button, Rectangle bounds, string glyph, string tip)
+        public void ApplyOptions(int opacityPercent, bool showAll, bool lockPosition, bool passClicksThrough)
         {
-            button.Bounds = bounds;
+            opacity = Math.Clamp(opacityPercent, 20, 100) / 100.0;
+            locked = lockPosition;
+            Cursor = locked ? Cursors.Default : Cursors.SizeAll;
+
+            if (showAll != showAllLinks)
+            {
+                showAllLinks = showAll;
+                Relayout();
+                statusLabel.Text = showAllLinks ? allLinksText : summaryText;
+            }
+            if (passClicksThrough != clickThrough)
+            {
+                clickThrough = passClicksThrough;
+                if (IsHandleCreated)
+                {
+                    RecreateHandle();
+                }
+            }
+            // A click-through window has to be layered, which WinForms only does below full opacity.
+            Opacity = clickThrough ? Math.Min(opacity, 0.99) : opacity;
+        }
+
+        // `text` is the active link and its ping; `allLinks` every link's ping, for the wide layout.
+        public void SetStatus(string text, Color color, bool monitoring, string? allLinks = null)
+        {
+            summaryText = text;
+            allLinksText = allLinks ?? text;
+            statusLabel.Text = showAllLinks ? allLinksText : summaryText;
+            statusDot.DotColor = color;
+            toggleButton.Text = monitoring ? "■" : "▶";
+            toolTip.SetToolTip(toggleButton, monitoring ? "Stop monitoring" : "Start monitoring");
+            toolTip.SetToolTip(statusLabel, allLinksText);
+        }
+
+        // Positions everything for the current width. Before the first show the sizes are at 96 DPI
+        // and WinForms scales them; after that they're scaled here.
+        private void Relayout()
+        {
+            float s = scaled ? DeviceDpi / 96f : 1f;
+            int S(int value) => (int)Math.Round(value * s);
+            int labelWidth = showAllLinks ? WideLabelWidth : NarrowLabelWidth;
+
+            statusDot.Bounds = new Rectangle(S(12), S(16), S(12), S(12));
+            statusLabel.Bounds = new Rectangle(S(30), 0, S(labelWidth), S(44));
+            int x = 30 + labelWidth + 4;
+            Graph.Bounds = new Rectangle(S(x), S(9), S(90), S(26));
+            x += 96;
+            toggleButton.Bounds = new Rectangle(S(x), S(8), S(28), S(28));
+            x += 32;
+            restoreButton.Bounds = new Rectangle(S(x), S(8), S(28), S(28));
+            x += 38;
+            ClientSize = new Size(S(x), S(44));
+            Invalidate();
+        }
+
+        private void ConfigureButton(Button button, string glyph, string tip)
+        {
             button.Text = glyph;
             button.Font = new Font("Segoe UI Symbol", 10f);
             button.FlatStyle = FlatStyle.Flat;
@@ -81,12 +146,26 @@ namespace NetPulse
             toolTip.SetToolTip(button, tip);
         }
 
-        public void SetStatus(string text, Color color, bool monitoring)
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
         {
-            statusLabel.Text = text;
-            statusDot.DotColor = color;
-            toggleButton.Text = monitoring ? "■" : "▶";
-            toolTip.SetToolTip(toggleButton, monitoring ? "Stop monitoring" : "Start monitoring");
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= WsExNoActivate | WsExToolWindow;
+                if (clickThrough)
+                {
+                    cp.ExStyle |= WsExTransparent | WsExLayered;
+                }
+                return cp;
+            }
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            scaled = true;
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -98,7 +177,7 @@ namespace NetPulse
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using var border = new Pen(Theme.Border);
+            using var border = new Pen(clickThrough ? Theme.Secondary : Theme.Border);
             e.Graphics.DrawRectangle(border, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
         }
 
@@ -115,7 +194,7 @@ namespace NetPulse
 
         private void BeginDrag(object? sender, MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left)
+            if (e.Button == MouseButtons.Left && !locked)
             {
                 ReleaseCapture();
                 SendMessage(Handle, WmNcLButtonDown, HtCaption, IntPtr.Zero);
@@ -127,11 +206,17 @@ namespace NetPulse
             if (disposing)
             {
                 toolTip.Dispose();
+                toggleButton.Font.Dispose();
+                restoreButton.Font.Dispose();
             }
             base.Dispose(disposing);
         }
 
         private const int WmNcLButtonDown = 0xA1;
+        private const int WsExLayered = 0x00080000;
+        private const int WsExTransparent = 0x00000020;
+        private const int WsExToolWindow = 0x00000080;
+        private const int WsExNoActivate = 0x08000000;
         private static readonly IntPtr HtCaption = new(2);
 
         [DllImport("user32.dll")]

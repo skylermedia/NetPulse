@@ -1,14 +1,28 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NetPulse
 {
+    // One connection in the ranked list: the Windows adapter and an optional name of your own.
+    internal sealed record LinkSetting(string Adapter, string? Name);
+
+    internal sealed record ServerPreset(string Name, string Address);
+
+    // Where NetPulse opens when Windows starts it at sign-in.
+    internal enum LaunchView { Dashboard, Tray, Mini }
+
     // Everything NetPulse remembers between launches. Missing fields fall back to these defaults.
     internal sealed record AppSettings
     {
+        // Several servers can be listed, separated by commas.
         public string Server { get; init; } = "ping-naw.ds.on.epicgames.com";
         public int Threshold { get; init; } = 50;
-        public int Interval { get; init; } = 1;
+        public double Interval { get; init; } = 1;
         public int MaxFailures { get; init; } = 3;
+
+        // The connections in order of preference; the first is the primary. Null in settings
+        // saved before NetPulse supported more than two, which used the three fields below.
+        public LinkSetting[]? Links { get; init; }
         public string? EthernetAdapter { get; init; }
         public string? WifiAdapter { get; init; }
         public bool WifiIsPrimary { get; init; }
@@ -27,19 +41,86 @@ namespace NetPulse
         public string TestAddress { get; init; } = "1.1.1.1";
         public int SwitchMarginMs { get; init; } = 10;
 
+        // How each check tests a link.
+        public int PingsPerCheck { get; init; } = 1;
+        public ProbeMethod ProbeMethod { get; init; } = ProbeMethod.Icmp;
+        public int TcpPort { get; init; } = 443;
+        // Switching back to a higher-ranked link: how many good checks in a row it takes, and how
+        // far under the threshold a check has to be to count.
+        public int StableChecks { get; init; } = 3;
+        public int ReturnMarginMs { get; init; }
+
+        // Log
+        public bool VerboseLog { get; init; }
+        public bool WriteLogFile { get; init; } = true;
+
+        // Startup and games
+        public LaunchView AutostartView { get; init; } = LaunchView.Tray;
+        public bool StartMonitoringOnLaunch { get; init; }
+        public bool AutoMonitorGames { get; init; }
+        public string[] GameProcesses { get; init; } = Array.Empty<string>();
+
+        // Mini strip
+        public int MiniOpacity { get; init; } = 100;
+        public bool MiniShowAllLinks { get; init; }
+        public bool MiniLocked { get; init; }
+        public bool MiniClickThrough { get; init; }
+
+        public bool HotkeysEnabled { get; init; } = true;
+
+        // Null until you change the list, so new defaults still reach you.
+        public ServerPreset[]? ServerPresets { get; init; }
+
         // Adapters NetPulse put on manual metrics. Set while monitoring and cleared after a clean
         // stop, so a crash or killed process gets cleaned up on the next launch.
         public string[]? AdaptersToRestore { get; init; }
         public int? MiniX { get; init; }
         public int? MiniY { get; init; }
+
+        // The ranked connections, converting settings from before multi-link support.
+        public LinkSetting[] RankedLinks()
+        {
+            if (Links is { Length: > 0 } links)
+            {
+                return links;
+            }
+            var ethernet = EthernetAdapter != null ? new LinkSetting(EthernetAdapter, null) : null;
+            var wifi = WifiAdapter != null ? new LinkSetting(WifiAdapter, null) : null;
+            var ordered = WifiIsPrimary ? new[] { wifi, ethernet } : new[] { ethernet, wifi };
+            return ordered.OfType<LinkSetting>().ToArray();
+        }
+
+        public ServerPreset[] Presets() => ServerPresets ?? DefaultPresets;
+
+        // Epic Games' regional ping servers (the ones Fortnite's matchmaking measures), plus public DNS.
+        public static readonly ServerPreset[] DefaultPresets =
+        {
+            new("Epic · NA East", "ping-nae.ds.on.epicgames.com"),
+            new("Epic · NA Central", "ping-nac.ds.on.epicgames.com"),
+            new("Epic · NA West", "ping-naw.ds.on.epicgames.com"),
+            new("Epic · Europe", "ping-eu.ds.on.epicgames.com"),
+            new("Epic · Oceania", "ping-oce.ds.on.epicgames.com"),
+            new("Epic · Brazil", "ping-br.ds.on.epicgames.com"),
+            new("Epic · Asia", "ping-asia.ds.on.epicgames.com"),
+            new("Epic · Middle East", "ping-me.ds.on.epicgames.com"),
+            new("Cloudflare DNS", "1.1.1.1"),
+            new("Google DNS", "8.8.8.8"),
+            new("Quad9 DNS", "9.9.9.9")
+        };
     }
 
     internal static class SettingsStore
     {
-        public static readonly string FilePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetPulse", "settings.json");
+        public static readonly string Folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetPulse");
 
-        private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+        public static readonly string FilePath = Path.Combine(Folder, "settings.json");
+
+        private static readonly JsonSerializerOptions Options = new()
+        {
+            WriteIndented = true,
+            Converters = { new JsonStringEnumConverter() }
+        };
 
         public static AppSettings Load(out string? error)
         {

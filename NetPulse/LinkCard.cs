@@ -4,13 +4,21 @@ using System.Drawing.Drawing2D;
 namespace NetPulse
 {
     // What one connection card shows. Ping is null when there's nothing to show yet (idle).
-    internal readonly record struct LinkState(string AdapterName, bool IsPrimary, bool IsActive, bool AdapterUp, PingResult? Ping, int Threshold);
+    internal readonly record struct LinkState(
+        string LinkName,
+        string AdapterName,
+        int Rank,
+        bool IsActive,
+        bool AdapterUp,
+        PingResult? Ping,
+        int Threshold,
+        bool Held = false);
 
-    // A rounded card for one connection: status dot, name, role tag, ACTIVE badge and latest ping.
+    // A rounded card for one connection: colour bar (matching the graph), status dot, name, role
+    // tag, ACTIVE / HELD badge and latest ping. Right-clicking it (while monitoring) offers a manual switch.
     internal sealed class LinkCard : Control
     {
-        private LinkState state;
-        private string linkName = "Link";
+        private LinkState state = new("Link", "", 0, false, false, null, 50);
 
         public LinkCard()
         {
@@ -18,20 +26,27 @@ namespace NetPulse
                 ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                 ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Theme.Background;
+            Cursor = Cursors.Hand;
         }
 
         [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public string LinkName
-        {
-            get => linkName;
-            set { linkName = value; Invalidate(); }
-        }
+        public string AdapterKey { get; set; } = "";
 
         public void SetState(LinkState newState)
         {
-            state = newState;
-            Invalidate();
+            if (newState != state)
+            {
+                state = newState;
+                Invalidate();
+            }
         }
+
+        private static string RoleFor(int rank) => rank switch
+        {
+            0 => "PRIMARY",
+            1 => "BACKUP",
+            _ => $"BACKUP {rank}"
+        };
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -46,6 +61,14 @@ namespace NetPulse
             using (var border = new Pen(state.IsActive ? Theme.Accent : Theme.Border, state.IsActive ? 1.5f * scale : 1f))
             {
                 g.FillPath(fill, path);
+                // The colour bar along the left edge ties the card to its line on the graph.
+                using (var oldClip = g.Clip)
+                using (var bar = new SolidBrush(Theme.LinkColor(state.Rank)))
+                {
+                    g.SetClip(path);
+                    g.FillRectangle(bar, bounds.X, bounds.Y, 4 * scale, bounds.Height);
+                    g.Clip = oldClip;
+                }
                 g.DrawPath(border, path);
             }
 
@@ -61,27 +84,32 @@ namespace NetPulse
                 g.FillEllipse(dotBrush, pad, pad + 4 * scale, dot, dot);
             }
             int nameX = pad + (int)(dot + 8 * scale);
-            TextRenderer.DrawText(g, linkName, Theme.Bold, new Point(nameX, pad - (int)(1 * scale)), Theme.Text);
 
-            // Role tag under the name, with the adapter name.
-            string role = state.IsPrimary ? "PRIMARY" : "BACKUP";
-            string adapter = string.IsNullOrEmpty(state.AdapterName) ? "No adapter selected" : state.AdapterName;
-            var roleRect = new Rectangle(nameX, pad + (int)(20 * scale), Width - nameX - pad, (int)(16 * scale));
-            TextRenderer.DrawText(g, $"{role} · {adapter}", Theme.Small, roleRect, Theme.Muted,
-                TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
-
-            // ACTIVE badge in the top-right corner.
+            // ACTIVE / HELD badge in the top-right corner.
+            int badgeLeft = Width - pad;
             if (state.IsActive)
             {
-                const string badge = "ACTIVE";
+                string badge = state.Held ? "HELD" : "ACTIVE";
                 var size = TextRenderer.MeasureText(g, badge, Theme.SmallBold);
                 var badgeRect = new RectangleF(Width - pad - size.Width - 10 * scale, pad, size.Width + 10 * scale, size.Height + 2 * scale);
                 using var badgePath = Theme.RoundedRect(badgeRect, badgeRect.Height / 2);
-                using var badgeFill = new SolidBrush(Theme.Accent);
+                using var badgeFill = new SolidBrush(state.Held ? Theme.Secondary : Theme.Accent);
                 g.FillPath(badgeFill, badgePath);
                 TextRenderer.DrawText(g, badge, Theme.SmallBold, Rectangle.Round(badgeRect), Color.White,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                badgeLeft = (int)badgeRect.Left - (int)(6 * scale);
             }
+
+            var nameRect = new Rectangle(nameX, pad - (int)(1 * scale), Math.Max(0, badgeLeft - nameX), (int)(20 * scale));
+            TextRenderer.DrawText(g, state.LinkName, Theme.Bold, nameRect, Theme.Text,
+                TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+
+            // Role tag under the name, with the adapter name.
+            string adapter = string.IsNullOrEmpty(state.AdapterName) ? "No adapter selected" : state.AdapterName;
+            string role = RoleFor(state.Rank);
+            string tag = adapter.Equals(state.LinkName, StringComparison.OrdinalIgnoreCase) ? role : $"{role} · {adapter}";
+            var roleRect = new Rectangle(nameX, pad + (int)(20 * scale), Width - nameX - pad, (int)(16 * scale));
+            TextRenderer.DrawText(g, tag, Theme.Small, roleRect, Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
             // Latest ping along the bottom.
             string value;
@@ -93,7 +121,7 @@ namespace NetPulse
             }
             else if (state.Ping is { } last)
             {
-                value = last.Success ? $"{last.RoundtripTime} ms" : last.Blocked ? "Blocked" : "No reply";
+                value = last.Describe();
                 valueColor = Theme.ForPing(last, state.Threshold);
             }
             else
@@ -103,6 +131,15 @@ namespace NetPulse
             }
             var valueSize = TextRenderer.MeasureText(g, value, Theme.CardValue);
             TextRenderer.DrawText(g, value, Theme.CardValue, new Point(pad - (int)(2 * scale), Height - pad - valueSize.Height + (int)(4 * scale)), valueColor);
+
+            // Packet loss next to the value, when there was any.
+            if (state.AdapterUp && state.Ping is { Lost: > 0, Sent: > 1 } lossy)
+            {
+                string loss = $"{lossy.LossPercent:0}% loss";
+                var lossSize = TextRenderer.MeasureText(g, loss, Theme.Small);
+                TextRenderer.DrawText(g, loss, Theme.Small,
+                    new Point(pad + valueSize.Width, Height - pad - lossSize.Height), Theme.Warn);
+            }
         }
     }
 }

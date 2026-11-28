@@ -3,7 +3,7 @@ using System.Net.Sockets;
 
 namespace NetPulse
 {
-    // Turns the server name into an IPv4 address for the monitor loop. Looking the name up every
+    // Turns a server name into an address for the monitor loop (IPv4 if it has one, else IPv6). Looking the name up every
     // check made each check depend on DNS: when the active link's internet dropped, the lookup
     // failed, the whole check was skipped, and the failure was never counted, so NetPulse could
     // stay on a dead link. Now the first lookup is awaited, and after that the last good address
@@ -29,9 +29,7 @@ namespace NetPulse
             this.log = log;
             if (IPAddress.TryParse(host, out var parsed))
             {
-                literal = parsed.AddressFamily == AddressFamily.InterNetwork
-                    ? parsed
-                    : throw new InvalidOperationException("Only IPv4 servers are supported.");
+                literal = parsed;
             }
         }
 
@@ -88,9 +86,11 @@ namespace NetPulse
 
         private async Task<IPAddress> ResolveAsync(CancellationToken token)
         {
-            var addresses = await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, token);
-            return addresses.FirstOrDefault()
-                ?? throw new InvalidOperationException($"No IPv4 address found for {host}.");
+            // IPv4 when the name has one (every link has an IPv4 address), otherwise IPv6.
+            var addresses = await Dns.GetHostAddressesAsync(host, token);
+            return addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
+                ?? addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetworkV6)
+                ?? throw new InvalidOperationException($"No address found for {host}.");
         }
     }
 }

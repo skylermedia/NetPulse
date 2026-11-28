@@ -19,6 +19,20 @@ namespace NetPulse
         public static readonly Color Warn = ColorTranslator.FromHtml("#D29922");
         public static readonly Color Bad = ColorTranslator.FromHtml("#F85149");
 
+        // One colour per connection, in rank order, used by the graph, the cards and the legend.
+        public static readonly Color[] LinkColors =
+        {
+            Accent, Secondary, ColorTranslator.FromHtml("#39C5CF"), ColorTranslator.FromHtml("#F778BA")
+        };
+
+        public static Color LinkColor(int rank) => LinkColors[Math.Clamp(rank, 0, LinkColors.Length - 1)];
+
+        // A 20% tint of a colour over the window background, for pills and badges.
+        public static Color Tint(Color color) => Color.FromArgb(
+            (color.R * 51 + Background.R * 204) / 255,
+            (color.G * 51 + Background.G * 204) / 255,
+            (color.B * 51 + Background.B * 204) / 255);
+
         private const string FontName = "Segoe UI";
         public static readonly Font Body = new(FontName,9.5f);
         public static readonly Font Small = new(FontName,8.5f);
@@ -86,6 +100,11 @@ namespace NetPulse
                     textBox.ForeColor = Text;
                     textBox.BorderStyle = BorderStyle.FixedSingle;
                     break;
+                case LinkLabel linkLabel:
+                    linkLabel.LinkColor = Accent;
+                    linkLabel.ActiveLinkColor = AccentHover;
+                    linkLabel.LinkBehavior = LinkBehavior.HoverUnderline;
+                    break;
                 case Label label:
                     label.ForeColor = Muted;
                     break;
@@ -93,6 +112,74 @@ namespace NetPulse
                     control.BackColor = Background;
                     control.ForeColor = Text;
                     break;
+            }
+        }
+
+        public static void StyleMenu(ToolStrip menu)
+        {
+            menu.Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors());
+            menu.BackColor = Surface;
+            menu.ForeColor = Text;
+            menu.Font = Body;
+        }
+
+        private sealed class DarkMenuColors : ProfessionalColorTable
+        {
+            public override Color ToolStripDropDownBackground => Surface;
+            public override Color MenuBorder => Border;
+            public override Color MenuItemBorder => Input;
+            public override Color MenuItemSelected => Input;
+            public override Color SeparatorDark => Border;
+            public override Color SeparatorLight => Border;
+            public override Color ImageMarginGradientBegin => Surface;
+            public override Color ImageMarginGradientMiddle => Surface;
+            public override Color ImageMarginGradientEnd => Surface;
+            public override Color CheckBackground => Input;
+            public override Color CheckSelectedBackground => Border;
+            public override Color CheckPressedBackground => Border;
+        }
+
+        // Details-view list with a dark header (the standard header can't be recoloured).
+        public static void StyleListView(ListView list)
+        {
+            list.View = View.Details;
+            list.FullRowSelect = true;
+            list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+            list.BorderStyle = BorderStyle.None;
+            list.BackColor = Surface;
+            list.ForeColor = Text;
+            list.Font = Body;
+            list.OwnerDraw = true;
+            list.DrawItem += (_, e) => e.DrawDefault = true;
+            list.DrawSubItem += (_, e) => e.DrawDefault = true;
+            list.Resize += (_, _) => FillLastColumn(list);
+            list.HandleCreated += (_, _) => FillLastColumn(list);
+            list.DrawColumnHeader += (_, e) =>
+            {
+                using (var fill = new SolidBrush(Input))
+                {
+                    e.Graphics.FillRectangle(fill, e.Bounds);
+                }
+                var textBounds = Rectangle.Inflate(e.Bounds, -6, 0);
+                TextRenderer.DrawText(e.Graphics, e.Header?.Text, SmallBold, textBounds, Muted,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            };
+        }
+
+        // Stretches the last column to the list's width, so the light header background never shows
+        // past the columns and there's no sideways scrolling. Call again after adding rows, since
+        // a vertical scrollbar appearing narrows the list.
+        public static void FillLastColumn(ListView list)
+        {
+            if (list.Columns.Count == 0 || !list.IsHandleCreated)
+            {
+                return;
+            }
+            int others = list.Columns.Cast<ColumnHeader>().Take(list.Columns.Count - 1).Sum(c => c.Width);
+            int width = Math.Max(60, list.ClientSize.Width - others);
+            if (list.Columns[^1].Width != width)
+            {
+                list.Columns[^1].Width = width;
             }
         }
 

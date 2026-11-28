@@ -9,12 +9,14 @@ namespace NetPulse
     {
         private sealed class Series
         {
-            public Series(string name, Color color)
+            public Series(string key, string name, Color color)
             {
+                Key = key;
                 Name = name;
                 Color = color;
             }
 
+            public string Key { get; }
             public string Name { get; }
             public Color Color { get; }
             public List<long?> Samples { get; } = new();
@@ -50,18 +52,28 @@ namespace NetPulse
             set { compact = value; Invalidate(); }
         }
 
-        public void AddSeries(string name, Color color)
+        // Replaces the series (one per connection), keeping the history of any whose key and name
+        // haven't changed.
+        public void SetSeries(IEnumerable<(string Key, string Name, Color Color)> wanted)
         {
-            if (series.All(s => s.Name != name))
+            var old = series.ToList();
+            series.Clear();
+            foreach (var (key, name, color) in wanted)
             {
-                series.Add(new Series(name, color));
+                var replacement = new Series(key, name, color);
+                if (old.FirstOrDefault(s => s.Key == key && s.Name == name) is { } kept)
+                {
+                    replacement.Samples.AddRange(kept.Samples);
+                }
+                series.Add(replacement);
             }
+            Invalidate();
         }
 
         // Adds the latest sample for a series; null means no reply.
-        public void Push(string name, long? value)
+        public void Push(string key, long? value)
         {
-            var target = series.FirstOrDefault(s => s.Name == name);
+            var target = series.FirstOrDefault(s => s.Key == key);
             if (target == null)
             {
                 return;
@@ -71,7 +83,11 @@ namespace NetPulse
             {
                 target.Samples.RemoveAt(0);
             }
-            Invalidate();
+            // Hidden graphs (the mini strip while the dashboard is up, or vice versa) skip the repaint.
+            if (Visible)
+            {
+                Invalidate();
+            }
         }
 
         public void Clear()

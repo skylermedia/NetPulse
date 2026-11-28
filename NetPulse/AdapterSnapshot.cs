@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace NetPulse
 {
@@ -37,5 +39,36 @@ namespace NetPulse
         }
 
         public static void Invalidate() => stale = true;
+
+        public static NetworkInterface? Find(string adapterName) =>
+            Get().FirstOrDefault(ni => ni.Name.Equals(adapterName, StringComparison.OrdinalIgnoreCase));
+
+        public static bool IsUp(string adapterName)
+        {
+            try
+            {
+                return Find(adapterName)?.OperationalStatus == OperationalStatus.Up;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // The adapter's own address of the given kind, used as the source of its tests. For IPv6
+        // that's a global address: a link-local one can't reach anything past the router.
+        public static IPAddress? GetAddress(string adapterName, AddressFamily family = AddressFamily.InterNetwork)
+        {
+            try
+            {
+                var addresses = Find(adapterName)?.GetIPProperties().UnicastAddresses.Select(a => a.Address);
+                return addresses?.FirstOrDefault(a => a.AddressFamily == family && !IPAddress.IsLoopback(a)
+                    && !(family == AddressFamily.InterNetworkV6 && (a.IsIPv6LinkLocal || a.IsIPv6SiteLocal)));
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 }
