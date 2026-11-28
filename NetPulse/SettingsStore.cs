@@ -59,13 +59,24 @@ namespace NetPulse
             }
         }
 
+        // Writes a temporary file and then swaps it in, so a crash or power cut mid-save leaves
+        // either the old settings or the new ones, never a half-written file. That matters because
+        // the file also holds AdaptersToRestore: if it were corrupted, the next launch would fall
+        // back to defaults and never restore the adapters' automatic metrics.
         public static bool Save(AppSettings settings, out string? error)
         {
             error = null;
+            string tempPath = FilePath + ".tmp";
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                File.WriteAllText(FilePath, JsonSerializer.Serialize(settings, Options));
+                using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, settings, Options);
+                    // Make sure the data is on disk before the swap, not just in the OS cache.
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(tempPath, FilePath, overwrite: true);
                 return true;
             }
             catch (Exception ex)

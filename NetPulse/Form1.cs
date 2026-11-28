@@ -26,6 +26,8 @@ namespace NetPulse
         private AppSettings settings = new();
         private CancellationTokenSource? cancellationTokenSource;
         private Task? monitorTask;
+        private Task? leftoverRestoreTask;
+        private bool startPending;
         private bool closeAfterStop;
         private bool inMiniMode;
         private bool settingsExpanded = true;
@@ -77,7 +79,8 @@ namespace NetPulse
 
             if (settings.AdaptersToRestore is { Length: > 0 } leftovers)
             {
-                await RestoreLeftoverMetricsAsync(leftovers);
+                leftoverRestoreTask = RestoreLeftoverMetricsAsync(leftovers);
+                await leftoverRestoreTask;
             }
         }
 
@@ -478,16 +481,39 @@ namespace NetPulse
 
         private void StartStopButton_Click(object? sender, EventArgs e) => ToggleMonitoring();
 
+        // Start / stop can come from the button, the tray menu or the mini strip.
         private async void ToggleMonitoring()
         {
             if (monitorTask != null)
             {
                 StopMonitoring();
+                return;
             }
-            else
+            if (startPending)
             {
-                await StartMonitoringAsync();
+                return;
             }
+
+            // A start that comes in while last session's metrics are still being restored waits for
+            // that to finish; otherwise the restore could undo the priority monitoring just set.
+            if (leftoverRestoreTask is { IsCompleted: false } restore)
+            {
+                startPending = true;
+                try
+                {
+                    Log("Starting once last session's adapter priority has been restored...");
+                    await restore;
+                }
+                finally
+                {
+                    startPending = false;
+                }
+                if (IsDisposed || monitorTask != null)
+                {
+                    return;
+                }
+            }
+            await StartMonitoringAsync();
         }
 
         private async Task StartMonitoringAsync()
@@ -609,7 +635,10 @@ namespace NetPulse
             int timeout = Math.Max(1000, threshold * 2);
             int failureCount = 0;
             int primaryStableCount = 0;
+            int backupFailureCount = 0;
             bool warnedBlocked = false;
+            bool warnedNoBetterLink = false;
+            var resolver = new TargetResolver(server, message => Log(message, LogLevel.Warn));
 
             bool onPrimary = IsAdapterUp(primary.Adapter);
             // Remember which adapters are about to get manual metrics, so a crash or a killed
@@ -625,7 +654,7 @@ namespace NetPulse
                 {
                     try
                     {
-                        var target = await ResolveIPv4Async(server, token);
+                        var target = await resolver.GetAsync(token);
 
                         // Both links are probed from their own addresses every check, so the
                         // dashboard shows live numbers for each and the primary can be re-tested
@@ -649,6 +678,7 @@ namespace NetPulse
                             if (isPrimaryGood)
                             {
                                 failureCount = 0;
+                                warnedNoBetterLink = false;
                                 Log($"Using {primary.Label}: {primaryPing.RoundtripTime}ms", LogLevel.Good);
                             }
                             else if (primaryPing.Blocked)
@@ -659,16 +689,30 @@ namespace NetPulse
                             else
                             {
                                 // A downed adapter switches right away; a bad ping counts toward maxFailures.
-                                failureCount = isPrimaryUp ? failureCount + 1 : maxFailures;
+                                // The count stops at maxFailures, so once the backup recovers it switches at once.
+                                failureCount = isPrimaryUp ? Math.Min(failureCount + 1, maxFailures) : maxFailures;
                                 Log(isPrimaryUp
                                     ? $"{primary.Label} Issue ({failureCount}/{maxFailures}): {Format(primaryPing)}"
                                     : $"{primary.Label} adapter is down.", LogLevel.Warn);
 
-                                if (failureCount >= maxFailures)
+                                if (failureCount >= maxFailures && !IsBetterThan(backupPing, primaryPing))
+                                {
+                                    // Switching to a backup that's down or slower would only make things worse.
+                                    Log($"Staying on {primary.Label}: {backup.Label} isn't doing any better ({(isBackupUp ? Format(backupPing) : "down")}).", LogLevel.Warn);
+                                    if (!warnedNoBetterLink)
+                                    {
+                                        warnedNoBetterLink = true;
+                                        trayIcon.Notify("Both connections are struggling",
+                                            $"{primary.Label} is failing, but {backup.Label} isn't any better, so NetPulse is staying on {primary.Label}.", ToolTipIcon.Warning);
+                                    }
+                                }
+                                else if (failureCount >= maxFailures)
                                 {
                                     onPrimary = false;
                                     failureCount = 0;
                                     primaryStableCount = 0;
+                                    backupFailureCount = 0;
+                                    warnedNoBetterLink = false;
                                     await ApplyPreferredLinkAsync(backup, primary);
                                     Log($"Switched to {backup.Label}", LogLevel.Switch);
                                     string reason = !isPrimaryUp
@@ -682,7 +726,17 @@ namespace NetPulse
                         }
                         else
                         {
-                            Log($"Using {backup.Label}: Ping {Format(backupPing)}");
+                            // Track the backup too, so NetPulse doesn't sit on a backup that has died
+                            // while the primary still works, just not well enough to count as stable.
+                            if (backupPing.Success)
+                            {
+                                backupFailureCount = 0;
+                            }
+                            else if (!backupPing.Blocked)
+                            {
+                                backupFailureCount = isBackupUp ? Math.Min(backupFailureCount + 1, maxFailures) : maxFailures;
+                            }
+                            Log($"Using {backup.Label}: Ping {Format(backupPing)}", backupPing.Success ? LogLevel.Info : LogLevel.Warn);
 
                             if (isPrimaryGood)
                             {
@@ -693,6 +747,7 @@ namespace NetPulse
                                     onPrimary = true;
                                     primaryStableCount = 0;
                                     failureCount = 0;
+                                    backupFailureCount = 0;
                                     await ApplyPreferredLinkAsync(primary, backup);
                                     Log($"Switched to {primary.Label}", LogLevel.Switch);
                                     trayIcon.Notify($"Back on {primary.Label}", $"{primary.Label} was stable for {MaxStableChecks} checks in a row.");
@@ -702,6 +757,20 @@ namespace NetPulse
                             {
                                 primaryStableCount = 0;
                                 Log(isPrimaryUp ? $"{primary.Label} is: {Format(primaryPing)}" : $"{primary.Label} adapter is down.", LogLevel.Warn);
+                            }
+
+                            // The backup has stopped working: go back to the primary if it's at least replying.
+                            if (!onPrimary && backupFailureCount >= maxFailures && IsBetterThan(primaryPing, backupPing))
+                            {
+                                onPrimary = true;
+                                primaryStableCount = 0;
+                                failureCount = 0;
+                                backupFailureCount = 0;
+                                await ApplyPreferredLinkAsync(primary, backup);
+                                Log($"Switched to {primary.Label}: {backup.Label} stopped working", LogLevel.Switch);
+                                trayIcon.Notify($"Back on {primary.Label}",
+                                    $"{backup.Label} {(isBackupUp ? "stopped replying" : "adapter went down")}, and {primary.Label} is replying ({Format(primaryPing)}).",
+                                    ToolTipIcon.Warning);
                             }
                         }
 
@@ -761,6 +830,7 @@ namespace NetPulse
             int timeout = Math.Max(1000, threshold * 2);
             int fasterCount = 0;
             bool warnedBlocked = false;
+            var resolver = new TargetResolver(testAddress, message => Log(message, LogLevel.Warn));
             var nextDetection = DateTime.MinValue;
             var followVpnAfter = DateTime.MinValue;
 
@@ -795,7 +865,7 @@ namespace NetPulse
                             }
                         }
 
-                        var target = await ResolveIPv4Async(testAddress, token);
+                        var target = await resolver.GetAsync(token);
                         bool isPrimaryUp = IsAdapterUp(primary.Adapter);
                         bool isBackupUp = IsAdapterUp(backup.Adapter);
                         var primaryTask = isPrimaryUp ? PingFromAdapterAsync(target, primary.Adapter, timeout) : Task.FromResult(PingResult.Failed);
@@ -872,6 +942,11 @@ namespace NetPulse
         }
 
         private static Link OtherLink(Link link, Link a, Link b) => link == a ? b : a;
+
+        // Whether switching to the candidate link would help: it has to reply, and reply faster
+        // than the current link (any reply beats none). A blocked test says nothing, so it never helps.
+        private static bool IsBetterThan(PingResult candidate, PingResult current) =>
+            candidate.Success && (!current.Success || candidate.RoundtripTime < current.RoundtripTime);
 
         private string TestAddressOrDefault() =>
             testAddressTextBox.Text.Trim() is { Length: > 0 } address ? address : "1.1.1.1";
@@ -1094,20 +1169,6 @@ namespace NetPulse
         }
 
         // ---------------------------------------------------------------- Networking helpers
-
-        private static async Task<IPAddress> ResolveIPv4Async(string server, CancellationToken token)
-        {
-            if (IPAddress.TryParse(server, out var literal))
-            {
-                return literal.AddressFamily == AddressFamily.InterNetwork
-                    ? literal
-                    : throw new InvalidOperationException("Only IPv4 servers are supported.");
-            }
-
-            var addresses = await Dns.GetHostAddressesAsync(server, AddressFamily.InterNetwork, token);
-            return addresses.FirstOrDefault()
-                ?? throw new InvalidOperationException($"No IPv4 address found for {server}.");
-        }
 
         private static async Task<PingResult> PingFromAdapterAsync(IPAddress target, string adapterName, int timeout)
         {

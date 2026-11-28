@@ -8,7 +8,7 @@
 
 - 📡 **Real-Time Ping Monitoring**: Continuously pings a user-specified game server to check latency.
 - 🔀 **Choose Your Primary**: Use Ethernet as primary with Wi-Fi as backup, or Wi-Fi as primary with Ethernet as backup.
-- 🔄 **Automatic Network Switching**: Switches to the backup if the primary's ping exceeds the threshold for a set number of failures.
+- 🔄 **Automatic Network Switching**: Switches to the backup if the primary's ping exceeds the threshold for a set number of failures, as long as the backup is actually doing better. If the backup stops working while you're on it, NetPulse goes back to the primary.
 - 📊 **Live Dashboard**: A dark-themed window with a large live ping readout, a ping graph for both connections, and a card per connection showing its role, whether it's active, and its latest ping.
 - 🔙 **Smart Revert**: Reverts to the primary after three consecutive stable pings.
 - 🪟 **Mini Mode**: Collapse to a small always-on-top strip (active link, ping, mini graph, start/stop) that sits over your game.
@@ -49,9 +49,9 @@
    - Click **Start monitoring** to begin pinging the server.
    - The app will:
      - Monitor the primary connection's ping.
-     - Switch to the backup if ping exceeds the threshold for the set number of failures.
+     - Switch to the backup if ping exceeds the threshold for the set number of failures, but only if the backup is replying faster (otherwise it stays put and lets you know both connections are struggling).
      - Display the backup's ping when active.
-     - Revert to the primary after three stable pings.
+     - Revert to the primary after three stable pings, or straight away if the backup stops working while the primary is still replying.
 
 4. **Stop Monitoring**:
 
