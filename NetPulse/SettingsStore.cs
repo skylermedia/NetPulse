@@ -27,10 +27,6 @@ namespace NetPulse
         public string TestAddress { get; init; } = "1.1.1.1";
         public int SwitchMarginMs { get; init; } = 10;
 
-        // An adapter NetPulse turned off to move a UDP tunnel. Re-enabled on the next launch if
-        // NetPulse was killed before it could turn it back on.
-        public string? AdapterToReEnable { get; init; }
-
         // Adapters NetPulse put on manual metrics. Set while monitoring and cleared after a clean
         // stop, so a crash or killed process gets cleaned up on the next launch.
         public string[]? AdaptersToRestore { get; init; }

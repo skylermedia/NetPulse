@@ -82,14 +82,15 @@ If all your traffic goes through a VPN, **VPN mode** keeps the VPN on whichever 
 
 **Moving the VPN**
 
-- **TCP tunnels** (ProtonVPN ProTun, OpenVPN TCP): NetPulse moves the VPN's pinned server route to the new connection and resets the tunnel's connection, so it reconnects over the new link within seconds.
-- **UDP tunnels** (OpenVPN UDP): the tunnel's socket is locked to the old connection's address, so NetPulse turns that adapter off briefly (up to 20 seconds) until the VPN reconnects over the other one, then turns it back on. If NetPulse is closed mid-way, it turns the adapter back on next launch.
+- NetPulse needs the VPN to use a **TCP protocol**. In ProtonVPN, set the protocol to **WireGuard (TCP)**. UDP tunnels can't be moved without turning an adapter off, so NetPulse doesn't support them.
+- On a switch, NetPulse sets the new connection as preferred and moves the VPN's pinned server routes to it, all in one step. It then resets the tunnel's TCP connection, so the VPN reconnects over the new link within seconds. Your game is cut off until the VPN has reconnected.
 
 **Setup**
 
 1. **Exclude the test address from the VPN.** In ProtonVPN, open **Settings → Split tunneling**, use **Standard** mode, and under **IP addresses** add `1.1.1.1` (or whatever you set as **Test address**). Only traffic to that one address skips the VPN, and NetPulse's pings are the only thing that normally goes there. Excluding the NetPulse app isn't needed.
-2. In NetPulse, pick the **real** connections in the Ethernet and Wi-Fi dropdowns (e.g. your Wi-Fi adapter and the USB tether, which appears as Ethernet), not the VPN tunnel adapter, and tick **VPN mode**.
-3. Set **Margin (ms)** and **Checks to switch** to taste. Each switch makes the VPN reconnect for a few seconds, so a margin stops back-and-forth switching when both connections are similar.
+2. **Use a TCP protocol** in the VPN: in ProtonVPN, **WireGuard (TCP)**.
+3. In NetPulse, pick the **real** connections in the Ethernet and Wi-Fi dropdowns (e.g. your Wi-Fi adapter and the USB tether, which appears as Ethernet), not the VPN tunnel adapter, and tick **VPN mode**.
+4. Set **Margin (ms)** and **Checks to switch** to taste. Each switch makes the VPN reconnect for a few seconds, so a margin stops back-and-forth switching when both connections are similar.
 
 The numbers NetPulse shows in VPN mode are each connection's own ping to the test address, which shows how good each connection is right now.
 
