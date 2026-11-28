@@ -47,6 +47,12 @@ namespace NetPulse
         private System.Windows.Forms.CheckBox showBluetoothCheckBox;
         private System.Windows.Forms.CheckBox showWifiDirectCheckBox;
         private System.Windows.Forms.CheckBox showOtherCheckBox;
+        private System.Windows.Forms.Label vpnLabel;
+        private System.Windows.Forms.CheckBox vpnModeCheckBox;
+        private System.Windows.Forms.Label testAddressLabel;
+        private System.Windows.Forms.TextBox testAddressTextBox;
+        private System.Windows.Forms.Label marginLabel;
+        private System.Windows.Forms.NumericUpDown marginNumeric;
 
         // Actions + log
         private System.Windows.Forms.Button startStopButton;
@@ -99,11 +105,18 @@ namespace NetPulse
             this.showBluetoothCheckBox = new System.Windows.Forms.CheckBox();
             this.showWifiDirectCheckBox = new System.Windows.Forms.CheckBox();
             this.showOtherCheckBox = new System.Windows.Forms.CheckBox();
+            this.vpnLabel = new System.Windows.Forms.Label();
+            this.vpnModeCheckBox = new System.Windows.Forms.CheckBox();
+            this.testAddressLabel = new System.Windows.Forms.Label();
+            this.testAddressTextBox = new System.Windows.Forms.TextBox();
+            this.marginLabel = new System.Windows.Forms.Label();
+            this.marginNumeric = new System.Windows.Forms.NumericUpDown();
             this.startStopButton = new System.Windows.Forms.Button();
             this.logBox = new System.Windows.Forms.RichTextBox();
             ((System.ComponentModel.ISupportInitialize)(this.thresholdNumeric)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.intervalNumeric)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.failuresNumeric)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.marginNumeric)).BeginInit();
             this.rootLayout.SuspendLayout();
             this.headerLayout.SuspendLayout();
             this.cardsLayout.SuspendLayout();
@@ -247,7 +260,9 @@ namespace NetPulse
             this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.settingsLayout.RowCount = 5;
+            this.settingsLayout.RowCount = 7;
+            this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
             this.settingsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
@@ -274,6 +289,13 @@ namespace NetPulse
             this.settingsLayout.Controls.Add(this.adapterTypesLabel, 0, 4);
             this.settingsLayout.Controls.Add(this.adapterTypesFlow, 1, 4);
             this.settingsLayout.SetColumnSpan(this.adapterTypesFlow, 3);
+            this.settingsLayout.Controls.Add(this.vpnLabel, 0, 5);
+            this.settingsLayout.Controls.Add(this.vpnModeCheckBox, 1, 5);
+            this.settingsLayout.SetColumnSpan(this.vpnModeCheckBox, 3);
+            this.settingsLayout.Controls.Add(this.testAddressLabel, 0, 6);
+            this.settingsLayout.Controls.Add(this.testAddressTextBox, 1, 6);
+            this.settingsLayout.Controls.Add(this.marginLabel, 2, 6);
+            this.settingsLayout.Controls.Add(this.marginNumeric, 3, 6);
             //
             // Settings labels
             //
@@ -450,13 +472,64 @@ namespace NetPulse
             this.showOtherCheckBox.Text = "Other";
             this.showOtherCheckBox.CheckedChanged += new System.EventHandler(this.AdapterTypeCheckBox_CheckedChanged);
             //
+            // vpnLabel
+            //
+            this.vpnLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.vpnLabel.AutoSize = true;
+            this.vpnLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.vpnLabel.Name = "vpnLabel";
+            this.vpnLabel.Text = "VPN";
+            //
+            // vpnModeCheckBox
+            //
+            this.vpnModeCheckBox.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.vpnModeCheckBox.AutoSize = true;
+            this.vpnModeCheckBox.Margin = new System.Windows.Forms.Padding(0, 2, 0, 4);
+            this.vpnModeCheckBox.Name = "vpnModeCheckBox";
+            this.vpnModeCheckBox.TabIndex = 10;
+            this.vpnModeCheckBox.Text = "VPN mode: keep the VPN on whichever link is faster";
+            this.vpnModeCheckBox.CheckedChanged += new System.EventHandler(this.VpnModeCheckBox_CheckedChanged);
+            //
+            // testAddressLabel
+            //
+            this.testAddressLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.testAddressLabel.AutoSize = true;
+            this.testAddressLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.testAddressLabel.Name = "testAddressLabel";
+            this.testAddressLabel.Text = "Test address";
+            //
+            // testAddressTextBox
+            //
+            this.testAddressTextBox.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.testAddressTextBox.Margin = new System.Windows.Forms.Padding(0, 4, 16, 4);
+            this.testAddressTextBox.Name = "testAddressTextBox";
+            this.testAddressTextBox.PlaceholderText = "1.1.1.1";
+            this.testAddressTextBox.TabIndex = 11;
+            //
+            // marginLabel
+            //
+            this.marginLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.marginLabel.AutoSize = true;
+            this.marginLabel.Margin = new System.Windows.Forms.Padding(0, 4, 10, 4);
+            this.marginLabel.Name = "marginLabel";
+            this.marginLabel.Text = "Margin (ms)";
+            //
+            // marginNumeric
+            //
+            this.marginNumeric.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.marginNumeric.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
+            this.marginNumeric.Maximum = new decimal(new int[] { 500, 0, 0, 0 });
+            this.marginNumeric.Name = "marginNumeric";
+            this.marginNumeric.TabIndex = 12;
+            this.marginNumeric.Value = new decimal(new int[] { 10, 0, 0, 0 });
+            //
             // startStopButton
             //
             this.startStopButton.Anchor = System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right | System.Windows.Forms.AnchorStyles.Top;
             this.startStopButton.Margin = new System.Windows.Forms.Padding(0, 0, 0, 12);
             this.startStopButton.Name = "startStopButton";
             this.startStopButton.Size = new System.Drawing.Size(528, 40);
-            this.startStopButton.TabIndex = 10;
+            this.startStopButton.TabIndex = 13;
             this.startStopButton.Text = "Start monitoring";
             this.startStopButton.Click += new System.EventHandler(this.StartStopButton_Click);
             //
@@ -468,7 +541,7 @@ namespace NetPulse
             this.logBox.Name = "logBox";
             this.logBox.ReadOnly = true;
             this.logBox.ScrollBars = System.Windows.Forms.RichTextBoxScrollBars.Vertical;
-            this.logBox.TabIndex = 11;
+            this.logBox.TabIndex = 14;
             this.logBox.TabStop = false;
             this.logBox.Text = "";
             //
@@ -487,6 +560,7 @@ namespace NetPulse
             ((System.ComponentModel.ISupportInitialize)(this.thresholdNumeric)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.intervalNumeric)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.failuresNumeric)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.marginNumeric)).EndInit();
             this.adapterTypesFlow.ResumeLayout(false);
             this.adapterTypesFlow.PerformLayout();
             this.settingsLayout.ResumeLayout(false);

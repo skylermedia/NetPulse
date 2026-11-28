@@ -29,9 +29,10 @@ namespace NetPulse
         public static readonly Font Hero = new(FontName,32f, FontStyle.Bold);
         public static readonly Font Log = new("Consolas", 9f);
 
-        // Colour for a ping value: green within the threshold, amber over it, red for no reply.
+        // Colour for a ping value: green within the threshold, amber over it or when the test
+        // was blocked on this PC, red for no reply.
         public static Color ForPing(PingResult ping, int threshold) =>
-            !ping.Success ? Bad : ping.RoundtripTime > threshold ? Warn : Good;
+            ping.Blocked ? Warn : !ping.Success ? Bad : ping.RoundtripTime > threshold ? Warn : Good;
 
         public static void Apply(Control root)
         {

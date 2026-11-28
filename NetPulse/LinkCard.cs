@@ -93,7 +93,7 @@ namespace NetPulse
             }
             else if (state.Ping is { } last)
             {
-                value = last.Success ? $"{last.RoundtripTime} ms" : "No reply";
+                value = last.Success ? $"{last.RoundtripTime} ms" : last.Blocked ? "Blocked" : "No reply";
                 valueColor = Theme.ForPing(last, state.Threshold);
             }
             else

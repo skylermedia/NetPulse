@@ -66,13 +66,25 @@ namespace NetPulse
             Theme.UseDarkTitleBar(Handle);
         }
 
-        private void Form1_Load(object? sender, EventArgs e)
+        private async void Form1_Load(object? sender, EventArgs e)
         {
             LoadSettings();
             PopulateNetworkAdapters(settings.EthernetAdapter, settings.WifiAdapter);
             loading = false;
+            SetInputsEnabled(true);
             ResetDashboard();
             Log("Ready. Check the settings, then press Start monitoring.");
+
+            if (settings.AdapterToReEnable is { Length: > 0 } disabledAdapter)
+            {
+                Log($"NetPulse was closed while {disabledAdapter} was briefly turned off. Turning it back on...", LogLevel.Warn);
+                await RunPowerShellAsync($"Enable-NetAdapter -Name {Quote(disabledAdapter)} -Confirm:$false", $"turn {disabledAdapter} back on");
+                SetReEnableMarker(null);
+            }
+            if (settings.AdaptersToRestore is { Length: > 0 } leftovers)
+            {
+                await RestoreLeftoverMetricsAsync(leftovers);
+            }
         }
 
         // ---------------------------------------------------------------- Theme & layout
@@ -141,9 +153,11 @@ namespace NetPulse
         }
 
         // Settings are read once at start, so lock them while monitoring to avoid implying live changes.
+        // The game server only matters outside VPN mode; the VPN server and margin only inside it.
         private void SetInputsEnabled(bool enabled)
         {
-            serverTextBox.Enabled = enabled;
+            bool vpnMode = vpnModeCheckBox.Checked;
+            serverTextBox.Enabled = enabled && !vpnMode;
             thresholdNumeric.Enabled = enabled;
             intervalNumeric.Enabled = enabled;
             failuresNumeric.Enabled = enabled;
@@ -151,6 +165,20 @@ namespace NetPulse
             wifiComboBox.Enabled = enabled;
             primaryComboBox.Enabled = enabled;
             adapterTypesFlow.Enabled = enabled;
+            vpnModeCheckBox.Enabled = enabled;
+            testAddressTextBox.Enabled = enabled && vpnMode;
+            marginNumeric.Enabled = enabled && vpnMode;
+
+            // In VPN mode "Max failures" is how many faster checks in a row it takes to switch.
+            failuresLabel.Text = vpnMode ? "Checks to switch" : "Max failures";
+        }
+
+        private void VpnModeCheckBox_CheckedChanged(object? sender, EventArgs e)
+        {
+            if (!loading)
+            {
+                SetInputsEnabled(monitorTask == null);
+            }
         }
 
         private void AdapterTypeCheckBox_CheckedChanged(object? sender, EventArgs e)
@@ -267,6 +295,9 @@ namespace NetPulse
             showBluetoothCheckBox.Checked = settings.ShowBluetoothAdapters;
             showWifiDirectCheckBox.Checked = settings.ShowWifiDirectAdapters;
             showOtherCheckBox.Checked = settings.ShowOtherAdapters;
+            vpnModeCheckBox.Checked = settings.VpnMode;
+            testAddressTextBox.Text = settings.TestAddress;
+            marginNumeric.Value = ClampTo(marginNumeric, settings.SwitchMarginMs);
             primaryComboBox.SelectedIndex = settings.WifiIsPrimary ? 1 : 0;
             SetSettingsExpanded(settings.SettingsExpanded);
         }
@@ -291,6 +322,9 @@ namespace NetPulse
                 ShowBluetoothAdapters = showBluetoothCheckBox.Checked,
                 ShowWifiDirectAdapters = showWifiDirectCheckBox.Checked,
                 ShowOtherAdapters = showOtherCheckBox.Checked,
+                VpnMode = vpnModeCheckBox.Checked,
+                TestAddress = TestAddressOrDefault(),
+                SwitchMarginMs = (int)marginNumeric.Value,
                 SettingsExpanded = settingsExpanded
             };
             if (!SettingsStore.Save(settings, out string? error))
@@ -348,14 +382,23 @@ namespace NetPulse
 
             var active = s.OnPrimary ? s.Primary : s.Backup;
             var activePing = s.OnPrimary ? s.PrimaryPing : s.BackupPing;
-            string pingText = activePing.Success ? $"{activePing.RoundtripTime} ms" : "No reply";
+            string pingText = Describe(activePing);
 
             heroValueLabel.Text = pingText;
             heroValueLabel.ForeColor = Theme.ForPing(activePing, s.Threshold);
-            heroSubLabel.Text = s.OnPrimary
-                ? $"on {active.Label}"
-                : $"on {active.Label} (backup) · {s.Primary.Label} {(s.PrimaryUp ? Format(s.PrimaryPing) : "down")}";
-            SetStatePill(s.OnPrimary ? "MONITORING" : "ON BACKUP", s.OnPrimary ? Theme.Good : Theme.Warn);
+            if (s.VpnMode)
+            {
+                // In VPN mode the numbers are each link's own ping outside the VPN, and neither link is a fallback.
+                heroSubLabel.Text = $"VPN on {active.Label} · ping outside the VPN";
+                SetStatePill($"VPN · {active.Label.ToUpperInvariant()}", Theme.Good);
+            }
+            else
+            {
+                heroSubLabel.Text = s.OnPrimary
+                    ? $"on {active.Label}"
+                    : $"on {active.Label} (backup) · {s.Primary.Label} {(s.PrimaryUp ? Format(s.PrimaryPing) : "down")}";
+                SetStatePill(s.OnPrimary ? "MONITORING" : "ON BACKUP", s.OnPrimary ? Theme.Good : Theme.Warn);
+            }
 
             foreach (var graph in new[] { pingGraph, miniWidget.Graph })
             {
@@ -368,7 +411,7 @@ namespace NetPulse
             CardFor(s.Backup).SetState(new LinkState(s.Backup.Adapter, false, !s.OnPrimary, s.BackupUp, s.BackupPing, s.Threshold));
 
             bool bothFailing = !s.PrimaryPing.Success && !s.BackupPing.Success;
-            Color statusColor = bothFailing ? Theme.Bad : s.OnPrimary ? Theme.Good : Theme.Warn;
+            Color statusColor = bothFailing ? Theme.Bad : s.OnPrimary || s.VpnMode ? Theme.Good : Theme.Warn;
             trayIcon.SetStatus(statusColor, $"NetPulse: {active.Label} {pingText}");
             miniWidget.SetStatus($"{active.Label}  {pingText}", statusColor, monitoring: true);
         }
@@ -455,17 +498,26 @@ namespace NetPulse
 
         private async Task StartMonitoringAsync()
         {
-            if (string.IsNullOrWhiteSpace(serverTextBox.Text)
+            bool vpnMode = vpnModeCheckBox.Checked;
+            if ((!vpnMode && string.IsNullOrWhiteSpace(serverTextBox.Text))
                 || ethernetComboBox.SelectedItem is not AdapterItem ethernet
                 || wifiComboBox.SelectedItem is not AdapterItem wifi)
             {
-                Log("Enter a game server and pick both adapters first.", LogLevel.Warn);
+                Log(vpnMode ? "Pick both adapters first." : "Enter a game server and pick both adapters first.", LogLevel.Warn);
                 ShowDashboard();
                 return;
             }
             if (ethernet.Name.Equals(wifi.Name, StringComparison.OrdinalIgnoreCase))
             {
                 Log("Pick two different adapters.", LogLevel.Warn);
+                ShowDashboard();
+                return;
+            }
+            if (vpnMode && FindVpnTunnelAdapter(ethernet.Name, wifi.Name) is { } tunnel)
+            {
+                // VPN mode moves the tunnel between two real links, so the tunnel itself can't be one.
+                Log($"In VPN mode, pick the real connections the VPN runs over, not the VPN tunnel \"{tunnel}\". " +
+                    "For example, your Wi-Fi adapter and your USB tether.", LogLevel.Warn);
                 ShowDashboard();
                 return;
             }
@@ -486,14 +538,24 @@ namespace NetPulse
 
             try
             {
-                monitorTask = MonitorNetworkAsync(
-                    serverTextBox.Text.Trim(),
-                    (int)thresholdNumeric.Value,
-                    (int)intervalNumeric.Value,
-                    (int)failuresNumeric.Value,
-                    primary,
-                    backup,
-                    cts.Token);
+                monitorTask = vpnMode
+                    ? MonitorVpnModeAsync(
+                        TestAddressOrDefault(),
+                        (int)thresholdNumeric.Value,
+                        (int)intervalNumeric.Value,
+                        (int)failuresNumeric.Value,
+                        (int)marginNumeric.Value,
+                        primary,
+                        backup,
+                        cts.Token)
+                    : MonitorNetworkAsync(
+                        serverTextBox.Text.Trim(),
+                        (int)thresholdNumeric.Value,
+                        (int)intervalNumeric.Value,
+                        (int)failuresNumeric.Value,
+                        primary,
+                        backup,
+                        cts.Token);
                 await monitorTask;
             }
             catch (Exception ex)
@@ -545,13 +607,19 @@ namespace NetPulse
 
         // ---------------------------------------------------------------- Monitoring loop
 
+        // Game-server mode: ping the game server from each link, fail over from the primary after
+        // maxFailures bad checks, come back after MaxStableChecks good ones.
         private async Task MonitorNetworkAsync(string server, int threshold, int interval, int maxFailures, Link primary, Link backup, CancellationToken token)
         {
             int timeout = Math.Max(1000, threshold * 2);
             int failureCount = 0;
             int primaryStableCount = 0;
+            bool warnedBlocked = false;
 
             bool onPrimary = IsAdapterUp(primary.Adapter);
+            // Remember which adapters are about to get manual metrics, so a crash or a killed
+            // process still gets them restored on the next launch.
+            SetRestoreMarker(primary.Adapter, backup.Adapter);
             await ApplyPreferredLinkAsync(onPrimary ? primary : backup, onPrimary ? backup : primary);
             SetStatePill(onPrimary ? "MONITORING" : "ON BACKUP", onPrimary ? Theme.Good : Theme.Warn);
             Log($"Monitoring started on {(onPrimary ? primary : backup).Label} (primary: {primary.Label}, backup: {backup.Label}).");
@@ -575,12 +643,23 @@ namespace NetPulse
                         var backupPing = await backupTask;
                         bool isPrimaryGood = primaryPing.Success && primaryPing.RoundtripTime <= threshold;
 
+                        if ((primaryPing.Blocked || backupPing.Blocked) && !warnedBlocked)
+                        {
+                            warnedBlocked = true;
+                            WarnPingsBlocked();
+                        }
+
                         if (onPrimary)
                         {
                             if (isPrimaryGood)
                             {
                                 failureCount = 0;
                                 Log($"Using {primary.Label}: {primaryPing.RoundtripTime}ms", LogLevel.Good);
+                            }
+                            else if (primaryPing.Blocked)
+                            {
+                                // A blocked test says nothing about the link, so it never counts toward a switch.
+                                Log($"Couldn't test {primary.Label}: the test ping was blocked on this PC.", LogLevel.Warn);
                             }
                             else
                             {
@@ -593,9 +672,9 @@ namespace NetPulse
                                 if (failureCount >= maxFailures)
                                 {
                                     onPrimary = false;
-                                    await ApplyPreferredLinkAsync(backup, primary);
                                     failureCount = 0;
                                     primaryStableCount = 0;
+                                    await ApplyPreferredLinkAsync(backup, primary);
                                     Log($"Switched to {backup.Label}", LogLevel.Switch);
                                     string reason = !isPrimaryUp
                                         ? $"{primary.Label} adapter went down."
@@ -617,9 +696,9 @@ namespace NetPulse
                                 if (primaryStableCount >= MaxStableChecks)
                                 {
                                     onPrimary = true;
-                                    await ApplyPreferredLinkAsync(primary, backup);
                                     primaryStableCount = 0;
                                     failureCount = 0;
+                                    await ApplyPreferredLinkAsync(primary, backup);
                                     Log($"Switched to {primary.Label}", LogLevel.Switch);
                                     trayIcon.Notify($"Back on {primary.Label}", $"{primary.Label} was stable for {MaxStableChecks} checks in a row.");
                                 }
@@ -656,6 +735,408 @@ namespace NetPulse
             finally
             {
                 await RestoreAutomaticMetricsAsync(primary.Adapter, backup.Adapter);
+                SetRestoreMarker();
+            }
+        }
+
+        private void WarnPingsBlocked(bool vpnMode = false)
+        {
+            string exe = Environment.ProcessPath ?? "NetPulse.exe";
+            Log("NetPulse's tests are being blocked on this PC, so it can't tell whether a connection works. " +
+                "A VPN's firewall or kill switch does this. Exclude NetPulse from the VPN, then restart monitoring. " +
+                $"In ProtonVPN: Settings → Split tunneling → Standard mode → add {exe}." +
+                (vpnMode ? "" : " ProtonVPN blocks these pings even for excluded apps, so with ProtonVPN use VPN mode instead."), LogLevel.Warn);
+            trayIcon.Notify("NetPulse can't test your connections",
+                "Its tests are blocked, probably by your VPN. The NetPulse log says how to fix it.", ToolTipIcon.Warning);
+        }
+
+        // ---------------------------------------------------------------- VPN mode
+
+        private const int VpnDetectionSeconds = 10;
+        private const int FollowVpnGraceSeconds = 30;
+        private const int BounceTimeoutSeconds = 20;
+
+        // VPN mode: every check pings a test address from both links, outside the VPN, and keeps the
+        // VPN on whichever link is faster. VPN firewalls block everything outside the tunnel, even for
+        // apps excluded from it (ProtonVPN blocks their pings), but traffic to an IP address excluded
+        // in the VPN's split tunnelling is let through for any app and over either link, so that's
+        // what NetPulse tests. The tunnel moves once the other link has been at least `margin` ms
+        // faster for `checksToSwitch` checks in a row, which includes the current link not replying.
+        private async Task MonitorVpnModeAsync(string testAddress, int threshold, int interval, int checksToSwitch, int margin, Link primary, Link backup, CancellationToken token)
+        {
+            int timeout = Math.Max(1000, threshold * 2);
+            int fasterCount = 0;
+            bool warnedBlocked = false;
+            var nextDetection = DateTime.MinValue;
+            var followVpnAfter = DateTime.MinValue;
+
+            var state = await ReadVpnStateAsync(primary, backup);
+            var active = state.TunnelLink ?? (IsAdapterUp(primary.Adapter) ? primary : backup);
+            SetRestoreMarker(primary.Adapter, backup.Adapter);
+            await ApplyPreferredLinkAsync(active, OtherLink(active, primary, backup));
+            SetStatePill($"VPN · {active.Label.ToUpperInvariant()}", Theme.Good);
+            Log($"VPN mode started. The VPN is {(state.TunnelLink != null ? "on" : "assumed to be on")} {active.Label}. " +
+                $"Both links ping {testAddress} outside the VPN; the VPN moves after {checksToSwitch} checks in a row " +
+                $"where the other link is at least {Math.Max(margin, 1)} ms faster.");
+
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        // Detection runs PowerShell, so it only happens every few seconds.
+                        if (DateTime.UtcNow >= nextDetection)
+                        {
+                            nextDetection = DateTime.UtcNow.AddSeconds(VpnDetectionSeconds);
+                            state = await ReadVpnStateAsync(primary, backup);
+
+                            // The VPN can also move by itself, e.g. when it reconnects after a drop. Follow it,
+                            // except just after a switch while the VPN is still reconnecting.
+                            if (state.TunnelLink is { } tunnelLink && tunnelLink != active && DateTime.UtcNow >= followVpnAfter)
+                            {
+                                active = tunnelLink;
+                                fasterCount = 0;
+                                await ApplyPreferredLinkAsync(active, OtherLink(active, primary, backup));
+                                Log($"The VPN is now running over {active.Label}; following it.");
+                            }
+                        }
+
+                        var target = await ResolveIPv4Async(testAddress, token);
+                        bool isPrimaryUp = IsAdapterUp(primary.Adapter);
+                        bool isBackupUp = IsAdapterUp(backup.Adapter);
+                        var primaryTask = isPrimaryUp ? PingFromAdapterAsync(target, primary.Adapter, timeout) : Task.FromResult(PingResult.Failed);
+                        var backupTask = isBackupUp ? PingFromAdapterAsync(target, backup.Adapter, timeout) : Task.FromResult(PingResult.Failed);
+                        var primaryPing = await primaryTask;
+                        var backupPing = await backupTask;
+
+                        if ((primaryPing.Blocked || backupPing.Blocked) && !warnedBlocked)
+                        {
+                            warnedBlocked = true;
+                            WarnTestAddressBlocked(testAddress);
+                        }
+
+                        var other = OtherLink(active, primary, backup);
+                        var activePing = active == primary ? primaryPing : backupPing;
+                        var otherPing = active == primary ? backupPing : primaryPing;
+
+                        // A blocked test says nothing about the link, so it never counts either way.
+                        bool otherIsFaster = otherPing.Success && !activePing.Blocked
+                            && (!activePing.Success || activePing.RoundtripTime - otherPing.RoundtripTime >= Math.Max(margin, 1));
+                        if (otherIsFaster)
+                        {
+                            fasterCount++;
+                            Log($"{other.Label} is faster ({fasterCount}/{checksToSwitch}): {Format(otherPing)} vs {Format(activePing)} on {active.Label}", LogLevel.Warn);
+                        }
+                        else
+                        {
+                            fasterCount = 0;
+                            Log($"VPN on {active.Label}: {Format(activePing)} · {other.Label}: {Format(otherPing)}",
+                                activePing.Success ? LogLevel.Good : LogLevel.Warn);
+                        }
+
+                        if (fasterCount >= checksToSwitch)
+                        {
+                            var from = active;
+                            string reason = activePing.Success
+                                ? $"{other.Label} pinged in {otherPing.RoundtripTime} ms, {from.Label} took {activePing.RoundtripTime} ms."
+                                : $"{from.Label} stopped replying.";
+                            active = other;
+                            fasterCount = 0;
+                            await MoveTunnelAsync(from, active, token);
+                            followVpnAfter = DateTime.UtcNow.AddSeconds(FollowVpnGraceSeconds);
+                            nextDetection = DateTime.UtcNow.AddSeconds(5);
+                            Log($"Switched the VPN to {active.Label}", LogLevel.Switch);
+                            trayIcon.Notify($"VPN moved to {active.Label}", reason);
+                        }
+
+                        ApplySnapshot(new MonitorSnapshot(primary, backup, active == primary, primaryPing, isPrimaryUp, backupPing, isBackupUp, threshold, VpnMode: true));
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"Error: {ex.Message}", LogLevel.Error);
+                    }
+
+                    try
+                    {
+                        await Task.Delay(interval * 1000, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                await RestoreAutomaticMetricsAsync(primary.Adapter, backup.Adapter);
+                SetRestoreMarker();
+            }
+        }
+
+        private static Link OtherLink(Link link, Link a, Link b) => link == a ? b : a;
+
+        private string TestAddressOrDefault() =>
+            testAddressTextBox.Text.Trim() is { Length: > 0 } address ? address : "1.1.1.1";
+
+        private void WarnTestAddressBlocked(string testAddress)
+        {
+            Log($"Pings to {testAddress} are being blocked outside the VPN, so NetPulse can't compare your connections. " +
+                $"Exclude that address from the VPN, then restart monitoring. In ProtonVPN: Settings → Split tunneling → " +
+                $"Standard mode → IP addresses → add {testAddress}.", LogLevel.Warn);
+            trayIcon.Notify("NetPulse can't test your connections",
+                $"Exclude {testAddress} from your VPN (split tunnelling IP addresses). The NetPulse log has details.", ToolTipIcon.Warning);
+        }
+
+        // Moves the VPN tunnel from one link to the other: route priority first, then the VPN's
+        // pinned routes plus a reset of its TCP connection (enough for TCP tunnels such as ProtonVPN's
+        // ProTun). A UDP tunnel (OpenVPN UDP) keeps a socket locked to the old link's address, so if
+        // it's still there, the old adapter is turned off briefly to make the VPN reconnect.
+        private async Task MoveTunnelAsync(Link from, Link to, CancellationToken token)
+        {
+            await ApplyPreferredLinkAsync(to, from);
+            await MoveVpnConnectionAsync(from, to);
+
+            var state = await ReadVpnStateAsync(from, to);
+            if (state.TunnelLink == from && state.TunnelIsUdp)
+            {
+                await BounceAdapterAsync(from, to, token);
+            }
+        }
+
+        private async Task BounceAdapterAsync(Link from, Link to, CancellationToken token)
+        {
+            Log($"The VPN's UDP tunnel is locked to {from.Label}. Turning {from.Label} off briefly so the VPN reconnects over {to.Label}...", LogLevel.Switch);
+            SetReEnableMarker(from.Adapter);
+            try
+            {
+                await RunPowerShellAsync($"Disable-NetAdapter -Name {Quote(from.Adapter)} -Confirm:$false", $"turn off {from.Label}");
+
+                bool moved = false;
+                for (int waited = 0; waited < BounceTimeoutSeconds && !moved && !token.IsCancellationRequested; waited += 2)
+                {
+                    // Not cancellable on purpose: the adapter must always be turned back on below.
+                    await Task.Delay(2000);
+                    moved = (await ReadVpnStateAsync(from, to)).TunnelLink == to;
+                }
+                Log(moved
+                        ? $"The VPN reconnected over {to.Label}. Turning {from.Label} back on."
+                        : $"The VPN hasn't reconnected over {to.Label} yet. Turning {from.Label} back on anyway.",
+                    moved ? LogLevel.Info : LogLevel.Warn);
+            }
+            finally
+            {
+                await RunPowerShellAsync($"Enable-NetAdapter -Name {Quote(from.Adapter)} -Confirm:$false", $"turn {from.Label} back on");
+                SetReEnableMarker(null);
+            }
+        }
+
+        // Where the running VPN's tunnel socket sits (which link), and whether it's UDP.
+        private sealed record VpnState(Link? TunnelLink, bool TunnelIsUdp);
+
+        private async Task<VpnState> ReadVpnStateAsync(Link a, Link b)
+        {
+            string pattern = string.Join("|", VpnProcessKeywords);
+            string script =
+                $"$pattern = '{pattern}'; $procs = @{{}}; " +
+                "Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $pattern } | ForEach-Object { $procs[[int]$_.Id] = $_.ProcessName }; " +
+                "@(Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue) | Where-Object { $procs.ContainsKey([int]$_.OwningProcess) } | " +
+                "ForEach-Object { 'TCP {0} {1} {2} {3}' -f $_.LocalAddress, $_.LocalPort, $_.RemoteAddress, $_.RemotePort }; " +
+                "@(Get-NetUDPEndpoint -ErrorAction SilentlyContinue) | Where-Object { $procs.ContainsKey([int]$_.OwningProcess) } | " +
+                "ForEach-Object { 'UDP {0} {1}' -f $_.LocalAddress, $_.LocalPort }";
+
+            string output = await RunPowerShellAsync(script, "read the VPN's connection");
+
+            var aAddress = GetAdapterIPv4(a.Adapter);
+            var bAddress = GetAdapterIPv4(b.Adapter);
+            Link? LinkFor(IPAddress address) =>
+                aAddress != null && address.Equals(aAddress) ? a
+                : bAddress != null && address.Equals(bAddress) ? b
+                : null;
+
+            Link? tunnelLink = null;
+            bool tunnelIsUdp = false;
+            bool foundTcpTunnel = false;
+
+            foreach (var line in output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0))
+            {
+                var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                switch (parts[0])
+                {
+                    case "TCP" when parts.Length >= 5
+                        && IPAddress.TryParse(parts[1], out var tcpLocal) && LinkFor(tcpLocal) is { } tcpLink
+                        && IPAddress.TryParse(parts[3], out var tcpRemote) && !IsPrivateAddress(tcpRemote):
+                        // A TCP tunnel's own connection to its server is the most reliable sign of where it runs.
+                        if (!foundTcpTunnel)
+                        {
+                            foundTcpTunnel = true;
+                            tunnelLink = tcpLink;
+                            tunnelIsUdp = false;
+                        }
+                        break;
+                    case "UDP" when parts.Length >= 3
+                        && IPAddress.TryParse(parts[1], out var udpLocal) && LinkFor(udpLocal) is { } udpLink:
+                        // A UDP tunnel (OpenVPN UDP) is bound to the address of the link it runs over.
+                        if (tunnelLink == null)
+                        {
+                            tunnelLink = udpLink;
+                            tunnelIsUdp = true;
+                        }
+                        break;
+                }
+            }
+
+            return new VpnState(tunnelLink, tunnelIsUdp);
+        }
+
+        private static bool IsPrivateAddress(IPAddress address)
+        {
+            if (IPAddress.IsLoopback(address) || address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                return true;
+            }
+            byte[] b = address.GetAddressBytes();
+            return b[0] == 10
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 169 && b[1] == 254)
+                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127)
+                || b[0] == 0;
+        }
+
+        private void SetReEnableMarker(string? adapter)
+        {
+            settings = settings with { AdapterToReEnable = adapter };
+            if (!SettingsStore.Save(settings, out string? error))
+            {
+                Log($"Couldn't save settings: {error}", LogLevel.Warn);
+            }
+        }
+
+        // Returns the selected adapter that is a VPN tunnel, if either is.
+        private static string? FindVpnTunnelAdapter(params string[] adapterNames)
+        {
+            foreach (var name in adapterNames)
+            {
+                if (FindAdapter(name) is { } adapter && AdapterFilter.Classify(adapter) == AdapterCategory.Vpn)
+                {
+                    return name;
+                }
+            }
+            return null;
+        }
+
+        // VPN clients such as ProtonVPN pin their server's address (a /32 route) to the gateway of the
+        // link they connected over; ProtonVPN pins split-tunnelled IPs the same way. Those specific
+        // routes win over any metric, so changing priorities alone leaves the VPN on the old link.
+        // This moves the pinned routes to the new link, then resets the VPN client's own TCP
+        // connections from the old link's address (and only those: excluded apps keep theirs), so
+        // the client reconnects over the new link straight away instead of retrying the dead one.
+        private async Task MoveVpnConnectionAsync(Link from, Link to)
+        {
+            string script =
+                $"$from = {Quote(from.Adapter)}; $to = {Quote(to.Adapter)}; $moved = @(); " +
+                "$gwFrom = Get-NetRoute -InterfaceAlias $from -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1 -ExpandProperty NextHop; " +
+                "$gwTo = Get-NetRoute -InterfaceAlias $to -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1 -ExpandProperty NextHop; " +
+                "if (-not $gwFrom) { Write-Output 'NOGATEWAY-FROM'; exit 0 }; " +
+                "if (-not $gwTo) { Write-Output 'NOGATEWAY-TO'; exit 0 }; " +
+                "@(Get-NetRoute -InterfaceAlias $from -AddressFamily IPv4 -ErrorAction SilentlyContinue) | " +
+                "Where-Object { $_.DestinationPrefix -like '*/32' -and $_.NextHop -eq $gwFrom } | ForEach-Object { " +
+                "$prefix = $_.DestinationPrefix; $metric = $_.RouteMetric; $_ | Remove-NetRoute -Confirm:$false; " +
+                "if (-not (Get-NetRoute -InterfaceAlias $to -DestinationPrefix $prefix -ErrorAction SilentlyContinue)) { " +
+                "New-NetRoute -InterfaceAlias $to -DestinationPrefix $prefix -NextHop $gwTo -RouteMetric $metric -PolicyStore ActiveStore | Out-Null }; " +
+                "$moved += $prefix.Split('/')[0]; Write-Output \"MOVED $prefix\" }; " +
+                "$fromIp = Get-NetIPAddress -InterfaceAlias $from -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty IPAddress; " +
+                "if ($fromIp -and $moved.Count -gt 0) { " +
+                "@(Get-NetTCPConnection -LocalAddress $fromIp -State Established -ErrorAction SilentlyContinue) | " +
+                "Where-Object { $moved -contains $_.RemoteAddress } | ForEach-Object { " +
+                "$process = (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName; " +
+                "Write-Output (\"CONN {0} {1} {2} {3} {4}\" -f $_.LocalAddress, $_.LocalPort, $_.RemoteAddress, $_.RemotePort, $process) } }";
+
+            string output = await RunPowerShellAsync(script, "move the VPN connection");
+            var lines = output.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
+            if (lines.Contains("NOGATEWAY-FROM"))
+            {
+                // The old link dropped out completely, taking its routes with it; the VPN client
+                // re-pins to the remaining link by itself.
+                Log($"{from.Label} has no gateway (disconnected), so the VPN will reconnect over {to.Label} on its own.");
+                return;
+            }
+            if (lines.Contains("NOGATEWAY-TO"))
+            {
+                Log($"Couldn't move the VPN connection: {to.Label} has no gateway.", LogLevel.Warn);
+                return;
+            }
+
+            bool movedAny = false;
+            foreach (var line in lines.Where(entry => entry.StartsWith("MOVED ", StringComparison.Ordinal)))
+            {
+                movedAny = true;
+                Log($"Moved pinned route {line["MOVED ".Length..]} from {from.Label} to {to.Label}.");
+            }
+            if (!movedAny)
+            {
+                Log($"No VPN server route was pinned to {from.Label}, so there was nothing to move.");
+                return;
+            }
+
+            var vpnConnections = new List<(IPEndPoint Local, IPEndPoint Remote)>();
+            var vpnProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in lines.Where(entry => entry.StartsWith("CONN ", StringComparison.Ordinal)))
+            {
+                var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                string process = string.Join(" ", parts.Skip(5));
+                if (parts.Length >= 5
+                    && IsVpnProcess(process)
+                    && IPAddress.TryParse(parts[1], out var localAddress) && int.TryParse(parts[2], out int localPort)
+                    && IPAddress.TryParse(parts[3], out var remoteAddress) && int.TryParse(parts[4], out int remotePort))
+                {
+                    vpnConnections.Add((new IPEndPoint(localAddress, localPort), new IPEndPoint(remoteAddress, remotePort)));
+                    vpnProcesses.Add(process);
+                }
+            }
+
+            int reset = TcpConnectionReset.Reset(vpnConnections);
+            if (reset > 0)
+            {
+                Log($"Reset {reset} connection(s) of {string.Join(", ", vpnProcesses)} on {from.Label} so the VPN reconnects over {to.Label}.");
+            }
+        }
+
+        private static readonly string[] VpnProcessKeywords =
+        {
+            "vpn", "wireguard", "wintun", "tailscale", "zerotier", "mullvad", "openconnect", "pangp", "forti", "nordlynx"
+        };
+
+        private static bool IsVpnProcess(string processName) =>
+            VpnProcessKeywords.Any(keyword => processName.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+
+        private void SetRestoreMarker(params string[] adapters)
+        {
+            settings = settings with { AdaptersToRestore = adapters.Length > 0 ? adapters : null };
+            if (!SettingsStore.Save(settings, out string? error))
+            {
+                Log($"Couldn't save settings: {error}", LogLevel.Warn);
+            }
+        }
+
+        // A previous run that was killed or crashed can leave adapters on manual metrics.
+        private async Task RestoreLeftoverMetricsAsync(string[] adapters)
+        {
+            Log("NetPulse didn't shut down cleanly last time. Restoring automatic adapter priority...", LogLevel.Warn);
+            startStopButton.Enabled = false;
+            try
+            {
+                await RestoreAutomaticMetricsAsync(adapters);
+                SetRestoreMarker();
+            }
+            finally
+            {
+                startStopButton.Enabled = true;
             }
         }
 
@@ -721,19 +1202,31 @@ namespace NetPulse
         // stays connected and can still be probed.
         private Task ApplyPreferredLinkAsync(Link preferred, Link fallback) =>
             RunPowerShellAsync(
-                $"Set-NetIPInterface -InterfaceAlias {Quote(preferred.Adapter)} -InterfaceMetric {PreferredMetric}; " +
-                $"Set-NetIPInterface -InterfaceAlias {Quote(fallback.Adapter)} -InterfaceMetric {FallbackMetric}",
+                EachIndependently(new[]
+                {
+                    $"Set-NetIPInterface -InterfaceAlias {Quote(preferred.Adapter)} -InterfaceMetric {PreferredMetric}",
+                    $"Set-NetIPInterface -InterfaceAlias {Quote(fallback.Adapter)} -InterfaceMetric {FallbackMetric}"
+                }),
                 "set adapter priority");
 
-        private Task RestoreAutomaticMetricsAsync(string firstAdapter, string secondAdapter) =>
+        private Task RestoreAutomaticMetricsAsync(params string[] adapters) =>
             RunPowerShellAsync(
-                $"Set-NetIPInterface -InterfaceAlias {Quote(firstAdapter)} -AutomaticMetric Enabled; " +
-                $"Set-NetIPInterface -InterfaceAlias {Quote(secondAdapter)} -AutomaticMetric Enabled",
+                EachIndependently(adapters.Select(adapter => $"Set-NetIPInterface -InterfaceAlias {Quote(adapter)} -AutomaticMetric Enabled")),
                 "restore automatic adapter priority");
+
+        // Runs every command even if an earlier one fails (say, the tether was unplugged), so one
+        // missing adapter can't leave the other stuck on a manual metric; then reports the failure.
+        private static string EachIndependently(IEnumerable<string> commands) =>
+            "$failed = $false; " +
+            string.Join("; ", commands.Select(command =>
+                $"try {{ {command} }} catch {{ [Console]::Error.WriteLine($_.Exception.Message); $failed = $true }}")) +
+            "; if ($failed) { exit 1 }";
 
         private static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
 
-        private async Task RunPowerShellAsync(string script, string action)
+        // Runs a PowerShell script elevated (NetPulse itself runs as admin) and returns its output.
+        // Failures are logged and return an empty string.
+        private async Task<string> RunPowerShellAsync(string script, string action)
         {
             try
             {
@@ -754,7 +1247,7 @@ namespace NetPulse
                 var stdout = process.StandardOutput.ReadToEndAsync();
                 var stderr = process.StandardError.ReadToEndAsync();
                 await process.WaitForExitAsync();
-                await stdout;
+                string output = await stdout;
                 string error = (await stderr).Trim();
 
                 if (process.ExitCode != 0)
@@ -762,14 +1255,18 @@ namespace NetPulse
                     string firstLine = error.Split('\n').FirstOrDefault()?.Trim() ?? "";
                     Log($"Failed to {action}: {(firstLine.Length > 0 ? firstLine : $"exit code {process.ExitCode}")}", LogLevel.Error);
                 }
+                return output;
             }
             catch (Exception ex)
             {
                 Log($"Failed to {action}: {ex.Message}", LogLevel.Error);
+                return "";
             }
         }
 
-        private static string Format(PingResult ping) => ping.Success ? $"{ping.RoundtripTime}ms" : "N/A";
+        private static string Format(PingResult ping) => ping.Success ? $"{ping.RoundtripTime}ms" : ping.Blocked ? "blocked" : "N/A";
+
+        private static string Describe(PingResult ping) => ping.Success ? $"{ping.RoundtripTime} ms" : ping.Blocked ? "Blocked" : "No reply";
 
         // ---------------------------------------------------------------- Log
 
@@ -842,16 +1339,72 @@ namespace NetPulse
         bool PrimaryUp,
         PingResult BackupPing,
         bool BackupUp,
-        int Threshold);
+        int Threshold,
+        bool VpnMode = false);
 
     internal sealed record AdapterItem(string Name, string Display)
     {
         public override string ToString() => Display;
     }
 
-    internal readonly record struct PingResult(bool Success, long RoundtripTime)
+    // Blocked means Windows refused to send the ping at all ("General failure"), which is what a
+    // VPN kill switch does. That says nothing about the link itself, so it never counts as an outage.
+    internal readonly record struct PingResult(bool Success, long RoundtripTime, bool Blocked = false)
     {
         public static PingResult Failed => new(false, 0);
+        public static PingResult BlockedByFirewall => new(false, 0, true);
+    }
+
+    // Resets (deletes) IPv4 TCP connections, which makes the owning app see the connection drop at
+    // once. Used to make a VPN client reconnect over the new link right after a switch. Needs admin.
+    internal static class TcpConnectionReset
+    {
+        private const uint DeleteTcb = 12; // MIB_TCP_STATE_DELETE_TCB
+
+        public static int Reset(IEnumerable<(IPEndPoint Local, IPEndPoint Remote)> connections)
+        {
+            int count = 0;
+            foreach (var (local, remote) in connections)
+            {
+                if (local.AddressFamily != AddressFamily.InterNetwork || remote.AddressFamily != AddressFamily.InterNetwork)
+                {
+                    continue;
+                }
+
+                var row = new MibTcpRow
+                {
+                    State = DeleteTcb,
+                    LocalAddr = ToIpAddr(local.Address),
+                    LocalPort = ToNetworkPort(local.Port),
+                    RemoteAddr = ToIpAddr(remote.Address),
+                    RemotePort = ToNetworkPort(remote.Port)
+                };
+                if (SetTcpEntry(ref row) == 0)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        // Addresses in network byte order (the byte layout GetAddressBytes returns).
+        private static uint ToIpAddr(IPAddress address) => BitConverter.ToUInt32(address.GetAddressBytes(), 0);
+
+        // Ports go in the low 16 bits, in network byte order.
+        private static uint ToNetworkPort(int port) => (uint)(((port & 0xFF) << 8) | ((port >> 8) & 0xFF));
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MibTcpRow
+        {
+            public uint State;
+            public uint LocalAddr;
+            public uint LocalPort;
+            public uint RemoteAddr;
+            public uint RemotePort;
+        }
+
+        [DllImport("iphlpapi.dll")]
+        private static extern uint SetTcpEntry(ref MibTcpRow row);
     }
 
     // System.Net.NetworkInformation.Ping can't pick a source address, so it would follow whichever
@@ -861,6 +1414,7 @@ namespace NetPulse
     {
         private const int PayloadSize = 32;
         private const int ReplyBufferSize = 256 + PayloadSize; // reply header + echoed data + room for an ICMP error
+        private const int IpGeneralFailure = 11050; // IP_GENERAL_FAILURE: the send was refused locally (e.g. by a firewall)
         private static readonly IntPtr InvalidHandle = new(-1);
 
         public static PingResult Send(IPAddress source, IPAddress destination, int timeoutMs)
@@ -887,13 +1441,18 @@ namespace NetPulse
                     reply, ReplyBufferSize, (uint)timeoutMs);
                 if (replies == 0)
                 {
-                    return PingResult.Failed;
+                    return Marshal.GetLastWin32Error() == IpGeneralFailure ? PingResult.BlockedByFirewall : PingResult.Failed;
                 }
 
                 // Status and RoundTripTime are the 2nd and 3rd ULONGs of the reply on both 32- and 64-bit.
                 uint status = (uint)Marshal.ReadInt32(reply, 4);
                 uint roundTrip = (uint)Marshal.ReadInt32(reply, 8);
-                return status == 0 ? new PingResult(true, roundTrip) : PingResult.Failed;
+                return status switch
+                {
+                    0 => new PingResult(true, roundTrip),
+                    IpGeneralFailure => PingResult.BlockedByFirewall,
+                    _ => PingResult.Failed
+                };
             }
             finally
             {

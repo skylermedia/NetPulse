@@ -70,6 +70,31 @@
 
 ---
 
+## 🔒 Using NetPulse with a VPN (e.g. ProtonVPN)
+
+If all your traffic goes through a VPN, **VPN mode** keeps the VPN on whichever connection underneath it is faster, for example Wi-Fi or a USB-tethered phone. It works even if your Wi-Fi blocks the game server directly, because NetPulse tests a different address.
+
+**How it works**
+
+- A VPN's firewall blocks everything outside the tunnel, even pings from apps you exclude from it. But it lets traffic to an **IP address you exclude** through, for any app and over either connection. So every check, NetPulse pings that **Test address** (default `1.1.1.1`) from Wi-Fi and from the other connection, outside the VPN.
+- When the other connection has been faster by at least **Margin (ms)** for **Checks to switch** checks in a row (a connection that stops replying counts as slower), NetPulse moves the VPN over.
+- If the VPN moves by itself (say it reconnects after a drop), NetPulse notices within about 10 seconds and follows it.
+
+**Moving the VPN**
+
+- **TCP tunnels** (ProtonVPN ProTun, OpenVPN TCP): NetPulse moves the VPN's pinned server route to the new connection and resets the tunnel's connection, so it reconnects over the new link within seconds.
+- **UDP tunnels** (OpenVPN UDP): the tunnel's socket is locked to the old connection's address, so NetPulse turns that adapter off briefly (up to 20 seconds) until the VPN reconnects over the other one, then turns it back on. If NetPulse is closed mid-way, it turns the adapter back on next launch.
+
+**Setup**
+
+1. **Exclude the test address from the VPN.** In ProtonVPN, open **Settings → Split tunneling**, use **Standard** mode, and under **IP addresses** add `1.1.1.1` (or whatever you set as **Test address**). Only traffic to that one address skips the VPN, and NetPulse's pings are the only thing that normally goes there. Excluding the NetPulse app isn't needed.
+2. In NetPulse, pick the **real** connections in the Ethernet and Wi-Fi dropdowns (e.g. your Wi-Fi adapter and the USB tether, which appears as Ethernet), not the VPN tunnel adapter, and tick **VPN mode**.
+3. Set **Margin (ms)** and **Checks to switch** to taste. Each switch makes the VPN reconnect for a few seconds, so a margin stops back-and-forth switching when both connections are similar.
+
+The numbers NetPulse shows in VPN mode are each connection's own ping to the test address, which shows how good each connection is right now.
+
+---
+
 ## 🛠️ Prerequisites
 
 To run or build NetPulse, you’ll need:
