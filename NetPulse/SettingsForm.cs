@@ -304,7 +304,7 @@ namespace NetPulse
             Heading(connections, T("Connections.Heading"), first: true);
             var linksCard = Card(connections);
             linkEditor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            linksCard.AddSetting(T("Connections.ListTitle"), T("Connections.ListDescription"), linkEditor, stacked: true);
+            linksCard.AddControl(linkEditor);
 
             Heading(connections, T("Connections.TypesHeading"));
             var typesCard = Card(connections);
@@ -322,7 +322,6 @@ namespace NetPulse
                 var (title, _) = typesCard.AddSetting(label, null, toggle);
                 adapterTypes.Add((category, label, toggle, title));
             }
-            Note(connections, T("Connections.TypesNote"));
 
             // Switching
             var switching = NewPage();
@@ -349,13 +348,13 @@ namespace NetPulse
             var startup = NewPage();
             Heading(startup, T("Startup.Heading"), first: true);
             var startCard = Card(startup);
-            startCard.AddSetting(T("Startup.WithWindowsTitle"), T("Startup.WithWindowsDescription"), startupToggle);
+            startCard.AddSetting(T("Startup.WithWindowsTitle"), null, startupToggle);
             startCard.AddSetting(T("Startup.OpenTitle"), null, startupViewCombo);
             startCard.AddSetting(T("Startup.MonitorOnLaunchTitle"), null, monitorOnLaunchToggle);
 
             Heading(startup, T("Startup.GamesHeading"));
             var gamesCard = Card(startup);
-            gamesCard.AddSetting(T("Startup.GamesToggleTitle"), T("Startup.GamesToggleDescription"), gamesToggle);
+            gamesCard.AddSetting(T("Startup.GamesToggleTitle"), null, gamesToggle);
             var gamesPanel = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, BackColor = Theme.Surface, Margin = new Padding(0) };
             gamesPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             gamesTextBox.Dock = DockStyle.Fill;
@@ -371,13 +370,13 @@ namespace NetPulse
             Heading(mini, T("MiniStrip.Heading"), first: true);
             var miniCard = Card(mini);
             miniCard.AddSetting(T("MiniStrip.OpacityTitle"), null, opacityNumeric);
-            miniCard.AddSetting(T("MiniStrip.ShowAllTitle"), T("MiniStrip.ShowAllDescription"), showAllToggle);
+            miniCard.AddSetting(T("MiniStrip.ShowAllTitle"), null, showAllToggle);
             miniCard.AddSetting(T("MiniStrip.LockTitle"), null, lockToggle);
             miniCard.AddSetting(T("MiniStrip.ClickThroughTitle"), T("MiniStrip.ClickThroughDescription"), clickThroughToggle);
 
             Heading(mini, T("MiniStrip.KeysHeading"));
             var keysCard = Card(mini);
-            keysCard.AddSetting(T("MiniStrip.KeysTitle"), T("MiniStrip.KeysDescription"), hotkeysToggle);
+            keysCard.AddSetting(T("MiniStrip.KeysTitle"), null, hotkeysToggle);
             foreach (var (keys, action) in new[]
                      {
                          ("Ctrl+Alt+M", T("MiniStrip.KeyMini")),
@@ -394,8 +393,8 @@ namespace NetPulse
             var log = NewPage();
             Heading(log, T("LogPage.Heading"), first: true);
             var logCard = Card(log);
-            logCard.AddSetting(T("LogPage.VerboseTitle"), T("LogPage.VerboseDescription"), verboseToggle);
-            logCard.AddSetting(T("LogPage.FileTitle"), T("LogPage.FileDescription"), logFileToggle);
+            logCard.AddSetting(T("LogPage.VerboseTitle"), null, verboseToggle);
+            logCard.AddSetting(T("LogPage.FileTitle"), null, logFileToggle);
             var folderButton = new RoundButton { Text = T("LogPage.OpenFolder"), AutoSize = true };
             folderButton.Click += (_, _) => StatsForm.OpenLogFolder();
             logCard.AddSetting(T("LogPage.FilesTitle"), LogFile.Folder, folderButton);
@@ -441,16 +440,6 @@ namespace NetPulse
             page.Controls.Add(card);
             return card;
         }
-
-        private static void Note(TableLayoutPanel page, string text) => page.Controls.Add(new Label
-        {
-            Text = text,
-            AutoSize = true,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            Anchor = AnchorStyles.Left | AnchorStyles.Right,
-            Margin = new Padding(2, 4, 0, 0)
-        });
 
         private static Label KeyChip(string keys) => new()
         {

@@ -129,6 +129,18 @@ namespace NetPulse
             return (titleLabel, descriptionLabel);
         }
 
+        // Adds a control across the full width of the card, with no title.
+        public void AddControl(Control control)
+        {
+            int row = Controls.Count == 0 ? 0 : RowCount;
+            settingStarts.Add(row);
+            AddRowStyle(row);
+            control.Margin = new Padding(0, 12, 0, 12);
+            Controls.Add(control, 0, row);
+            SetColumnSpan(control, 2);
+            RowCount = row + 1;
+        }
+
         private void AddRowStyle(int row)
         {
             while (RowStyles.Count <= row)

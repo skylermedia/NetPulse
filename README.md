@@ -74,7 +74,7 @@ Everything is in one window, with a page per topic. While monitoring, changes on
 - **Mode & server**: Choose what NetPulse does:
   - **Game server**: Use your primary connection, and switch to a backup when the ping to your game server gets too high. Enter the server to ping, such as `ping-naw.ds.on.epicgames.com`, or pick one from **Presets ▾** (Epic Games' regional ping servers and public DNS, and you can save your own). You can list several servers separated by commas; each check uses their median.
   - **VPN**: Keep your VPN on whichever connection is faster (see [Using NetPulse with a VPN](#-using-netpulse-with-a-vpn-eg-protonvpn)). Enter the test address excluded from your VPN.
-- **Connections**: Your connections in order of preference. The first row is the **primary**; the rest are backups, tried in order. Use **▲ ▼** to reorder, **✕** to remove, **+ Add a backup connection** for up to four, and type a name of your own next to each one (otherwise the Windows adapter name is shown). Only real Ethernet and Wi-Fi hardware is listed, with connected adapters first. Under **Show more adapter types**, turn on any other kind to list it too; each shows how many adapters of that type this PC has:
+- **Connections**: Your connections in order of preference. The first row is the **primary**; the rest are backups, tried in order. Use **▲ ▼** to reorder, **✕** to remove, **+ Add a backup connection** for up to four, and type a name of your own next to each one (otherwise the Windows adapter name is shown). Only real Ethernet and Wi-Fi hardware is listed, with connected adapters first. Under **Show additional adapters**, turn on any other kind to list it too; each shows how many adapters of that type this PC has:
   - **Virtual machine**: Hyper-V/WSL `vEthernet`, VMware, VirtualBox, Parallels, Docker. With a Hyper-V external switch, your connection's IP lives on the `vEthernet` adapter, not the physical one, so turn this on.
   - **VPN**: WireGuard/Wintun, OpenVPN/TAP, Tailscale, ZeroTier and other VPN clients.
   - **Bluetooth**: Bluetooth network (PAN) connections.
@@ -85,9 +85,9 @@ Everything is in one window, with a page per topic. While monitoring, changes on
   - **Bad checks before switching**: How many bad checks in a row before switching away (e.g. `3`). In VPN mode this is **Faster checks before moving the VPN**.
   - **Margin (ms)**: How much faster another connection has to be before NetPulse moves to it when no connection is under the threshold (and, in VPN mode, always).
   - **Good checks before switching back** and **Switch-back margin (ms)**: How long, and how far under the threshold, a higher-ranked connection has to be good before it takes back over.
-  - **Check every (seconds)**: From every `0.25` seconds up. **Pings per check** (1–5, NetPulse uses the median), and **Test with** ICMP ping or TCP connect (with its port).
+  - Under **Switching logic**: **Check every (seconds)**, from every `0.25` seconds up. **Pings per check** (1–5, NetPulse uses the median). **Test method**: **ICMP** (ping) or **TCP** (connect time to a **TCP port**, `443` by default), for game servers that don't accept pings.
 - **Startup & games**: Start NetPulse when you sign in to Windows (opening in the tray, the mini strip or the dashboard), and start monitoring as soon as it opens. **Monitor while a game is running**: list each game's program name (**Add a running app ▾** lists the ones open right now). Monitoring starts when one launches and stops when it closes, unless you started it yourself; if you stop it while the game runs, it stays off until the game closes.
-- **Mini strip & keys**: Opacity, show every connection's ping, lock its position, and click-through (clicks go to the game underneath; turn it off from the tray menu or with **Ctrl+Alt+T**). Keyboard shortcuts can be turned off here:
+- **Mini strip & keys**: Opacity, show all connections (not just the active one), lock position, and click-through (clicks go to the game underneath; turn it off from the tray menu or with **Ctrl+Alt+T**). Keyboard shortcuts can be turned off here:
 
   | Shortcut | Does |
   | --- | --- |
@@ -242,7 +242,7 @@ To distribute NetPulse as a single executable that runs without installing .NET:
 - **Ping Issues**:
 
   - Ensure the server is reachable (e.g. `ping 8.8.8.8` in Command Prompt).
-  - Some servers ignore pings: switch **Settings → Switching → Test with** to **TCP connect** and pick a port the server answers on (e.g. `443`).
+  - Some servers ignore pings: switch **Settings → Switching → Test method** to **TCP** and pick a port the server answers on (e.g. `443`).
 
 ---
 
