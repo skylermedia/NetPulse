@@ -15,7 +15,6 @@ namespace NetPulse
         private readonly SessionStats stats = new();
         private readonly Dictionary<string, LinkCard> cards = new(StringComparer.OrdinalIgnoreCase);
         private readonly ContextMenuStrip cardMenu = new() { ShowImageMargin = false };
-        private readonly ContextMenuStrip presetsMenu = new() { ShowImageMargin = false };
         private readonly bool startedWithWindows;
         private readonly string? settingsLoadError;
         private AppSettings settings;
@@ -26,10 +25,9 @@ namespace NetPulse
         private Task? leftoverRestoreTask;
         private bool startPending;
         private bool closeAfterStop;
+        private bool restartAfterStop;
         private bool inMiniMode;
-        private bool settingsExpanded = true;
         private bool shownTrayHint;
-        private bool loading = true;
         private bool initialized;
         private bool startHidden;
         private int logLineCount;
@@ -54,6 +52,7 @@ namespace NetPulse
             trayIcon.MiniRequested += (_, _) => EnterMiniMode();
             trayIcon.ToggleRequested += (_, _) => ToggleMonitoring();
             trayIcon.StatsRequested += (_, _) => ShowStats();
+            trayIcon.SettingsRequested += (_, _) => OpenSettings();
             trayIcon.ResumeRequested += (_, _) => monitor?.ResumeAutomatic();
             trayIcon.SwitchRequested += (_, link) => RequestManualSwitch(link);
             trayIcon.ClickThroughToggled += (_, _) => ToggleClickThrough();
@@ -63,6 +62,7 @@ namespace NetPulse
             miniWidget.RestoreRequested += (_, _) => ShowDashboard();
             miniWidget.ToggleRequested += (_, _) => ToggleMonitoring();
 
+            Brand.ApplyTo(this);
             ApplyTheme();
             FormClosing += Form1_FormClosing;
             Resize += Form1_Resize;
@@ -122,12 +122,10 @@ namespace NetPulse
 
             LogFile.DeleteOldFiles();
             logFile.Enabled = settings.WriteLogFile;
-            ShowSettings();
-            loading = false;
-            SetInputsEnabled(true);
+            EnsureLinks();
             ResetDashboard();
             ApplyAppOptions();
-            Log("Ready. Check the settings, then press Start monitoring.");
+            Log("Ready. Check the setup below (Change opens Settings), then press Start monitoring.");
             if (settingsLoadError != null)
             {
                 Log($"Couldn't read saved settings, using defaults: {settingsLoadError}", LogLevel.Warn);
@@ -153,191 +151,92 @@ namespace NetPulse
             Font = Theme.Body;
             Theme.Apply(this);
             Theme.StyleMenu(cardMenu);
-            Theme.StyleMenu(presetsMenu);
 
-            titleLabel.Font = Theme.Heading;
-            titleLabel.ForeColor = Theme.Text;
-            statePill.Font = Theme.SmallBold;
+            heroCaptionLabel.Font = Theme.SmallBold;
+            heroCaptionLabel.ForeColor = Theme.Muted;
             heroValueLabel.Font = Theme.Hero;
             heroValueLabel.ForeColor = Theme.Muted;
             heroSubLabel.ForeColor = Theme.Muted;
-
-            settingsToggleButton.Font = Theme.Bold;
-            settingsToggleButton.ForeColor = Theme.Text;
-            settingsToggleButton.BackColor = Theme.Background;
-            settingsToggleButton.FlatAppearance.BorderSize = 0;
-            settingsToggleButton.FlatAppearance.MouseOverBackColor = Theme.Surface;
-
+            setupTitleLabel.Font = Theme.Bold;
+            setupTitleLabel.ForeColor = Theme.Text;
+            setupDetailLabel.Font = Theme.Small;
+            activityLabel.Font = Theme.SmallBold;
+            activityLabel.ForeColor = Theme.Muted;
             startStopButton.Font = Theme.Bold;
             logBox.Font = Theme.Log;
 
-            toolTip.SetToolTip(serverTextBox, "The server to test. List several, separated by commas, and each check uses their median.");
-            toolTip.SetToolTip(intervalNumeric, "Seconds between checks, as often as every 0.25 s.");
-            toolTip.SetToolTip(marginNumeric, "How much faster another connection must be before NetPulse moves to it " +
-                "(in VPN mode always; otherwise when no connection is under the threshold).");
-            toolTip.SetToolTip(testAddressTextBox, "An IP address excluded from your VPN. List several, separated by commas.");
-            toolTip.SetToolTip(linkEditor, "Your connections in order of preference. The first is the primary.");
+            toolTip.SetToolTip(settingsButton, "Mode, server, connections, switching rules, startup, games and more");
+            toolTip.SetToolTip(statsButton, "Ping, loss and switches for this session");
+            toolTip.SetToolTip(miniButton, "A small always-on-top strip for while you play (Ctrl+Alt+M)");
+            toolTip.SetToolTip(editSetupButton, "Change what NetPulse watches and when it switches");
 
             SetStatePill("IDLE", Theme.Muted);
             SetStartStopAppearance(false);
         }
 
-        private void SetStatePill(string text, Color color)
-        {
-            statePill.Text = text;
-            statePill.ForeColor = color;
-            statePill.BackColor = Theme.Tint(color);
-        }
+        private void SetStatePill(string text, Color color) => statePill.SetPill(text, color);
 
         private void SetStartStopAppearance(bool monitoring)
         {
             startStopButton.Text = monitoring ? "Stop monitoring" : "Start monitoring";
-            Theme.StyleAccentButton(startStopButton, monitoring ? Theme.Bad : Theme.Accent);
+            startStopButton.Kind = monitoring ? ButtonKind.Danger : ButtonKind.Primary;
             trayIcon.SetMonitoring(monitoring);
         }
 
-        private void SetSettingsExpanded(bool expanded)
+        // The setup card: what NetPulse watches and when it switches, in one glance.
+        private void UpdateSetupSummary()
         {
-            settingsExpanded = expanded;
-            settingsLayout.Visible = expanded;
-            settingsToggleButton.Text = expanded ? "▾  Settings" : "▸  Settings";
-        }
-
-        private void SettingsToggleButton_Click(object? sender, EventArgs e) => SetSettingsExpanded(!settingsExpanded);
-
-        private void LinkEditor_LinksChanged(object? sender, EventArgs e)
-        {
-            if (!loading && monitorTask == null)
+            var links = BuildLinks();
+            string connections = links.Count switch
             {
-                ResetDashboard();
-            }
-        }
-
-        // Settings are read once at start, so lock them while monitoring to avoid implying live changes.
-        // The game server only matters outside VPN mode; the test address only inside it.
-        private void SetInputsEnabled(bool enabled)
-        {
-            bool vpnMode = vpnModeCheckBox.Checked;
-            serverTextBox.Enabled = enabled && !vpnMode;
-            presetsButton.Enabled = enabled && !vpnMode;
-            thresholdNumeric.Enabled = enabled;
-            intervalNumeric.Enabled = enabled;
-            failuresNumeric.Enabled = enabled;
-            marginNumeric.Enabled = enabled;
-            linkEditor.SetEditable(enabled);
-            adapterTypesFlow.Enabled = enabled;
-            vpnModeCheckBox.Enabled = enabled;
-            testAddressTextBox.Enabled = enabled && vpnMode;
-
-            // In VPN mode "Max failures" is how many faster checks in a row it takes to switch.
-            failuresLabel.Text = vpnMode ? "Checks to switch" : "Max failures";
-        }
-
-        private void VpnModeCheckBox_CheckedChanged(object? sender, EventArgs e)
-        {
-            if (!loading)
+                0 => "no connections picked",
+                _ => string.Join(" → ", links.Select(l => l.Label))
+            };
+            string interval = $"{settings.Interval:0.##} s";
+            if (settings.VpnMode)
             {
-                SetInputsEnabled(monitorTask == null);
+                setupTitleLabel.Text = $"VPN mode · testing {settings.TestAddress}";
+                setupDetailLabel.Text = $"{connections}. Moves the VPN when another connection is {Math.Max(1, settings.SwitchMarginMs)} ms faster " +
+                                        $"for {settings.MaxFailures} checks in a row. Checks every {interval}.";
             }
-        }
-
-        private void AdapterTypeCheckBox_CheckedChanged(object? sender, EventArgs e)
-        {
-            if (loading)
+            else
             {
-                return;
+                var targets = ParseTargets(settings.Server);
+                setupTitleLabel.Text = targets.Count == 0 ? "Game server · none set yet" : $"Game server · {string.Join(", ", targets)}";
+                setupDetailLabel.Text = $"{connections}. Switches after {settings.MaxFailures} check{(settings.MaxFailures == 1 ? "" : "s")} " +
+                                        $"over {settings.Threshold} ms. Checks every {interval}.";
             }
-            PopulateNetworkAdapters();
-            ResetDashboard();
+            bool incomplete = links.Count < LinkListEditor.MinLinks || (!settings.VpnMode && ParseTargets(settings.Server).Count == 0);
+            setupDetailLabel.ForeColor = incomplete ? Theme.Warn : Theme.Muted;
+            toolTip.SetToolTip(setupTitleLabel, setupTitleLabel.Text);
         }
 
         // ---------------------------------------------------------------- Adapters & settings
 
-        // The optional adapter types, each with its "Also show" checkbox and label.
-        private (AdapterCategory Category, CheckBox CheckBox, string Label)[] AdapterTypeOptions => new[]
+        // On first run nothing is picked yet: wired first, wireless as the backup.
+        private void EnsureLinks()
         {
-            (AdapterCategory.VirtualMachine, showVirtualMachineCheckBox, "Virtual machine"),
-            (AdapterCategory.Vpn, showVpnCheckBox, "VPN"),
-            (AdapterCategory.Bluetooth, showBluetoothCheckBox, "Bluetooth"),
-            (AdapterCategory.WifiDirect, showWifiDirectCheckBox, "Wi-Fi Direct"),
-            (AdapterCategory.Other, showOtherCheckBox, "Other")
-        };
-
-        // Offers real Ethernet / Wi-Fi hardware (see AdapterFilter), then each "Also show" type
-        // that's ticked. Connected adapters first, then alphabetical.
-        private List<AdapterChoice> PopulateNetworkAdapters()
-        {
-            var choices = new List<AdapterChoice>();
+            if (settings.RankedLinks().Length > 0)
+            {
+                return;
+            }
             try
             {
-                // Loopback can never reach a server.
-                var adapters = NetworkInterface.GetAllNetworkInterfaces()
-                    .Where(ni => ni.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                    .OrderByDescending(ni => ni.OperationalStatus == OperationalStatus.Up)
-                    .ThenBy(ni => ni.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(ni => (Adapter: ni, Category: AdapterFilter.Classify(ni)))
-                    .ToList();
-
-                var shownTypes = AdapterTypeOptions.Where(o => o.CheckBox.Checked).Select(o => o.Category).ToHashSet();
-                bool IsHardware(AdapterCategory category) => category is AdapterCategory.Ethernet or AdapterCategory.WiFi;
-
-                foreach (var (ni, category) in adapters.Where(a => IsHardware(a.Category)).Concat(adapters.Where(a => shownTypes.Contains(a.Category))))
+                var defaults = SettingsForm.DefaultLinks(AdapterCatalog.Load(settings.ShownAdapterTypes()).Choices);
+                if (defaults.Length > 0)
                 {
-                    // Extra adapters get their driver description, which is what tells similar names apart.
-                    string display = IsHardware(category)
-                        ? $"{ni.Name} ({ni.OperationalStatus})"
-                        : $"{ni.Name} ({ni.OperationalStatus}) · {ni.Description}";
-                    choices.Add(new AdapterChoice(ni.Name, display, category));
+                    settings = settings with { Links = defaults };
+                    SaveSettings();
                 }
-                linkEditor.SetChoices(choices);
-
-                // Show how many adapters each option would add, so it's clear which ones matter here.
-                foreach (var option in AdapterTypeOptions)
+                if (defaults.Length < LinkListEditor.MinLinks)
                 {
-                    option.CheckBox.Text = $"{option.Label} ({adapters.Count(a => a.Category == option.Category)})";
-                }
-
-                if (choices.Count < LinkListEditor.MinLinks)
-                {
-                    Log("Fewer than two network adapters found. If yours isn't listed, try the \"Also show\" options.", LogLevel.Warn);
+                    Log("Fewer than two network adapters found. Pick your connections in Settings → Connections.", LogLevel.Warn);
                 }
             }
             catch (Exception ex)
             {
                 Log($"Error loading adapters: {ex.Message}", LogLevel.Error);
             }
-            return choices;
-        }
-
-        // Puts the saved settings into the controls.
-        private void ShowSettings()
-        {
-            serverTextBox.Text = settings.Server;
-            thresholdNumeric.Value = ClampTo(thresholdNumeric, settings.Threshold);
-            intervalNumeric.Value = Math.Clamp((decimal)settings.Interval, intervalNumeric.Minimum, intervalNumeric.Maximum);
-            failuresNumeric.Value = ClampTo(failuresNumeric, settings.MaxFailures);
-            showVirtualMachineCheckBox.Checked = settings.ShowVirtualMachineAdapters;
-            showVpnCheckBox.Checked = settings.ShowVpnAdapters;
-            showBluetoothCheckBox.Checked = settings.ShowBluetoothAdapters;
-            showWifiDirectCheckBox.Checked = settings.ShowWifiDirectAdapters;
-            showOtherCheckBox.Checked = settings.ShowOtherAdapters;
-            vpnModeCheckBox.Checked = settings.VpnMode;
-            testAddressTextBox.Text = settings.TestAddress;
-            marginNumeric.Value = ClampTo(marginNumeric, settings.SwitchMarginMs);
-            SetSettingsExpanded(settings.SettingsExpanded);
-
-            var choices = PopulateNetworkAdapters();
-            var links = settings.RankedLinks();
-            if (links.Length == 0)
-            {
-                // First run: wired first, wireless as the backup.
-                links = new[] { AdapterCategory.Ethernet, AdapterCategory.WiFi }
-                    .Select(category => choices.FirstOrDefault(c => c.Category == category))
-                    .OfType<AdapterChoice>()
-                    .Select(c => new LinkSetting(c.Name, null))
-                    .ToArray();
-            }
-            linkEditor.SetLinks(links);
         }
 
         private void SaveSettings()
@@ -346,48 +245,23 @@ namespace NetPulse
             {
                 RememberMiniPosition();
             }
-            settings = settings with
-            {
-                Server = serverTextBox.Text.Trim(),
-                Threshold = (int)thresholdNumeric.Value,
-                Interval = (double)intervalNumeric.Value,
-                MaxFailures = (int)failuresNumeric.Value,
-                Links = linkEditor.GetLinks().ToArray(),
-                EthernetAdapter = null,
-                WifiAdapter = null,
-                WifiIsPrimary = false,
-                ShowVirtualMachineAdapters = showVirtualMachineCheckBox.Checked,
-                ShowVpnAdapters = showVpnCheckBox.Checked,
-                ShowBluetoothAdapters = showBluetoothCheckBox.Checked,
-                ShowWifiDirectAdapters = showWifiDirectCheckBox.Checked,
-                ShowOtherAdapters = showOtherCheckBox.Checked,
-                VpnMode = vpnModeCheckBox.Checked,
-                TestAddress = TestAddressOrDefault(),
-                SwitchMarginMs = (int)marginNumeric.Value,
-                SettingsExpanded = settingsExpanded
-            };
             if (!SettingsStore.Save(settings, out string? error))
             {
                 Log($"Couldn't save settings: {error}", LogLevel.Warn);
             }
         }
 
-        private static decimal ClampTo(NumericUpDown numeric, int value) => Math.Clamp(value, numeric.Minimum, numeric.Maximum);
-
-        private string TestAddressOrDefault() =>
-            testAddressTextBox.Text.Trim() is { Length: > 0 } address ? address : "1.1.1.1";
-
         private static List<string> ParseTargets(string text) => text
             .Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // The connections from the editor, ranked, each with a name that's unique on screen.
+        // The connections from the settings, ranked, each with a name that's unique on screen.
         private List<Link> BuildLinks()
         {
             var links = new List<Link>();
             var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var setting in linkEditor.GetLinks())
+            foreach (var setting in settings.RankedLinks())
             {
                 string label = setting.Name ?? setting.Adapter;
                 string unique = label;
@@ -474,7 +348,8 @@ namespace NetPulse
 
             var links = BuildLinks();
             RebuildCards(links);
-            int threshold = (int)thresholdNumeric.Value;
+            UpdateSetupSummary();
+            int threshold = settings.Threshold;
             foreach (var link in links)
             {
                 if (cards.TryGetValue(link.Adapter, out var card))
@@ -719,32 +594,33 @@ namespace NetPulse
         private async Task StartMonitoringAsync()
         {
             AdapterSnapshot.Invalidate();
-            bool vpnMode = vpnModeCheckBox.Checked;
+            bool vpnMode = settings.VpnMode;
             var links = BuildLinks();
-            var targets = ParseTargets(vpnMode ? TestAddressOrDefault() : serverTextBox.Text);
-            if ((!vpnMode && targets.Count == 0) || links.Count < LinkListEditor.MinLinks)
+            var targets = ParseTargets(vpnMode ? settings.TestAddress : settings.Server);
+            if (!vpnMode && targets.Count == 0)
             {
-                Log(vpnMode ? "Pick at least two connections first." : "Enter a game server and pick at least two connections first.", LogLevel.Warn);
-                ShowDashboard();
+                CantStart("Enter a game server to ping first.", SettingsPage.Mode);
+                return;
+            }
+            if (links.Count < LinkListEditor.MinLinks)
+            {
+                CantStart("Pick at least two connections first.", SettingsPage.Connections);
                 return;
             }
             if (links.Select(l => l.Adapter).Distinct(StringComparer.OrdinalIgnoreCase).Count() != links.Count)
             {
-                Log("Each connection needs a different adapter.", LogLevel.Warn);
-                ShowDashboard();
+                CantStart("Each connection needs a different adapter.", SettingsPage.Connections);
                 return;
             }
             if (vpnMode && FindVpnTunnelAdapter(links.Select(l => l.Adapter)) is { } tunnel)
             {
                 // VPN mode moves the tunnel between real links, so the tunnel itself can't be one.
-                Log($"In VPN mode, pick the real connections the VPN runs over, not the VPN tunnel \"{tunnel}\". " +
-                    "For example, your Wi-Fi adapter and your USB tether.", LogLevel.Warn);
-                ShowDashboard();
+                CantStart($"In VPN mode, pick the real connections the VPN runs over, not the VPN tunnel \"{tunnel}\". " +
+                          "For example, your Wi-Fi adapter and your USB tether.", SettingsPage.Connections);
                 return;
             }
 
             SaveSettings();
-            SetInputsEnabled(false);
             SetStartStopAppearance(true);
             RebuildCards(links);
             pingGraph.Clear();
@@ -757,10 +633,10 @@ namespace NetPulse
                 Mode = vpnMode ? MonitorMode.Vpn : MonitorMode.GameServer,
                 Targets = targets,
                 Links = links,
-                Threshold = (int)thresholdNumeric.Value,
-                IntervalSeconds = (double)intervalNumeric.Value,
-                MaxFailures = (int)failuresNumeric.Value,
-                SwitchMarginMs = (int)marginNumeric.Value,
+                Threshold = settings.Threshold,
+                IntervalSeconds = Math.Max(0.25, settings.Interval),
+                MaxFailures = Math.Max(1, settings.MaxFailures),
+                SwitchMarginMs = settings.SwitchMarginMs,
                 StableChecks = settings.StableChecks,
                 ReturnMarginMs = settings.ReturnMarginMs,
                 PingsPerCheck = settings.PingsPerCheck,
@@ -796,7 +672,6 @@ namespace NetPulse
                 cancellationTokenSource = null;
                 monitorTask = null;
                 monitor = null;
-                SetInputsEnabled(true);
                 startStopButton.Enabled = true;
                 SetStartStopAppearance(false);
                 ResetDashboard();
@@ -807,17 +682,38 @@ namespace NetPulse
             {
                 Close();
             }
+            else if (restartAfterStop)
+            {
+                restartAfterStop = false;
+                Log("Starting again with the new settings...");
+                ToggleMonitoring();
+            }
         }
 
-        private void StopMonitoring()
+        // Explains why monitoring didn't start and opens the settings page that fixes it.
+        private void CantStart(string message, SettingsPage page)
+        {
+            Log(message, LogLevel.Warn);
+            ShowDashboard();
+            BeginInvoke(new Action(() => OpenSettings(page)));
+        }
+
+        private void StopMonitoring(bool restart = false)
         {
             if (cancellationTokenSource is { IsCancellationRequested: false } cts)
             {
-                OnUserStoppedMonitoring();
+                if (restart)
+                {
+                    restartAfterStop = true;
+                }
+                else
+                {
+                    OnUserStoppedMonitoring();
+                }
                 startStopButton.Enabled = false;
-                startStopButton.Text = "Stopping…";
-                SetStatePill("STOPPING", Theme.Muted);
-                Log("Stopping...");
+                startStopButton.Text = restart ? "Restarting…" : "Stopping…";
+                SetStatePill(restart ? "RESTARTING" : "STOPPING", Theme.Muted);
+                Log(restart ? "Restarting monitoring to apply the new settings..." : "Stopping...");
                 cts.Cancel();
             }
         }
@@ -910,7 +806,8 @@ namespace NetPulse
             {
                 LogLevel.Good => Theme.Good,
                 LogLevel.Warn => Theme.Warn,
-                LogLevel.Switch or LogLevel.Error => Theme.Bad,
+                LogLevel.Switch => Theme.Secondary,
+                LogLevel.Error => Theme.Bad,
                 _ => Theme.Text
             };
             logBox.AppendText(message + "\n");

@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace NetPulse
 {
-    // System tray icon: a coloured status dot (drawn at runtime, so no .ico asset is needed),
-    // a right-click menu, and balloon notifications for connection switches.
+    // System tray icon: the NetPulse mark with a coloured status dot, a right-click menu, and
+    // balloon notifications for connection switches.
     internal sealed class TrayIcon : IDisposable
     {
         private readonly NotifyIcon notifyIcon;
@@ -22,6 +22,7 @@ namespace NetPulse
         public event EventHandler? MiniRequested;
         public event EventHandler? ToggleRequested;
         public event EventHandler? StatsRequested;
+        public event EventHandler? SettingsRequested;
         public event EventHandler? ResumeRequested;
         public event EventHandler? ClickThroughToggled;
         public event EventHandler? ExitRequested;
@@ -34,6 +35,7 @@ namespace NetPulse
             var showItem = new ToolStripMenuItem("Show NetPulse", null, (_, _) => ShowRequested?.Invoke(this, EventArgs.Empty));
             var miniItem = new ToolStripMenuItem("Mini mode", null, (_, _) => MiniRequested?.Invoke(this, EventArgs.Empty));
             var statsItem = new ToolStripMenuItem("Session stats", null, (_, _) => StatsRequested?.Invoke(this, EventArgs.Empty));
+            var settingsItem = new ToolStripMenuItem("Settings…", null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
             toggleItem = new ToolStripMenuItem("Start monitoring", null, (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty));
             switchItem = new ToolStripMenuItem("Switch to") { Enabled = false };
             resumeItem = new ToolStripMenuItem("Resume automatic switching", null, (_, _) => ResumeRequested?.Invoke(this, EventArgs.Empty)) { Visible = false };
@@ -45,13 +47,13 @@ namespace NetPulse
                 dropDown.ShowImageMargin = false;
                 dropDown.ShowCheckMargin = true;
             }
-            foreach (var item in new[] { showItem, miniItem, statsItem, toggleItem, switchItem, resumeItem, clickThroughItem, exitItem })
+            foreach (var item in new[] { showItem, miniItem, statsItem, settingsItem, toggleItem, switchItem, resumeItem, clickThroughItem, exitItem })
             {
                 item.ForeColor = Theme.Text;
             }
             menu.Items.AddRange(new ToolStripItem[]
             {
-                showItem, miniItem, statsItem, new ToolStripSeparator(),
+                showItem, miniItem, statsItem, settingsItem, new ToolStripSeparator(),
                 toggleItem, switchItem, resumeItem, new ToolStripSeparator(),
                 clickThroughItem, new ToolStripSeparator(), exitItem
             });
@@ -83,20 +85,9 @@ namespace NetPulse
             }
             currentColor = color;
 
+            // The logo mark, with a status dot in the corner while monitoring (none when idle).
             var size = SystemInformation.SmallIconSize;
-            using var bitmap = new Bitmap(size.Width, size.Height);
-            using (var g = Graphics.FromImage(bitmap))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.Clear(Color.Transparent);
-                float inset = size.Width * 0.12f;
-                var circle = new RectangleF(inset, inset, size.Width - inset * 2, size.Height - inset * 2);
-                using var fill = new SolidBrush(color);
-                using var outline = new Pen(ControlPaint.Dark(color, 0.3f), Math.Max(1f, size.Width / 16f));
-                g.FillEllipse(fill, circle);
-                g.DrawEllipse(outline, circle);
-            }
-
+            using var bitmap = Brand.TrayImage(size.Width, color == Theme.Muted ? null : color);
             IntPtr handle = bitmap.GetHicon();
             var icon = Icon.FromHandle(handle);
             notifyIcon.Icon = icon;

@@ -1,3 +1,5 @@
+<p align="center"><img src="Logo.png" alt="NetPulse" width="280"></p>
+
 # 🚀 NetPulse
 
 **NetPulse** is a lightweight Windows application built with C# and .NET 9.0 that keeps your gaming connection on its best link. It tests your connections (Ethernet, Wi-Fi, a USB-tethered phone, up to four of them) against a game server, moves your traffic to a backup when the primary becomes unstable, and goes back to the primary once it's stable again, ensuring that your network is as reliable as possible for competitive gaming!
@@ -16,7 +18,7 @@
 - 📊 **Live Dashboard**: A large live ping readout, a ping graph with a line per connection, and a card per connection showing its role, whether it's active, its latest ping and any packet loss.
 - 📈 **Session Stats**: Average, best, worst and 95th-percentile ping, jitter, packet loss and time active for each connection, plus every switch and why it happened. Export the checks or the switches as CSV.
 - 🪟 **Mini Mode**: A small always-on-top strip for over your game: the active connection's ping (or every connection's), a mini graph and start/stop. It never takes focus from the game, and can be made see-through, locked in place or click-through.
-- 🔔 **Tray Icon & Notifications**: A coloured tray dot shows the current state, and Windows notifications tell you when NetPulse switches. The tray menu can start and stop monitoring, switch connections and open the stats.
+- 🔔 **Tray Icon & Notifications**: The NetPulse pin in the tray carries a coloured dot showing the current state, and Windows notifications tell you when NetPulse switches. The tray menu can start and stop monitoring, switch connections and open the stats.
 - ⌨️ **Keyboard Shortcuts**: Toggle the mini strip, start or stop, switch connections and more without leaving your game.
 - 🎮 **Game Awareness**: Optionally start monitoring when one of your games launches and stop when it closes. Server presets cover Epic Games' regional ping servers and public DNS, and you can add your own.
 - 🖥️ **Start With Windows**: Optionally start at sign-in (in the tray, the mini strip or the dashboard) and start monitoring straight away.
@@ -34,28 +36,15 @@
 
    - Run `NetPulse.exe` as administrator to allow network adapter control. Only one copy runs at a time; starting it again brings the running one forward.
 
-2. **Configure Settings**:
+2. **Check the Setup**:
 
-   - **Game server**: The server to test, such as `ping-naw.ds.on.epicgames.com`. Use **Presets ▾** for Epic Games' regional ping servers or public DNS, or save your own. You can list several servers separated by commas; each check uses their median.
-   - **Threshold (ms)**: The highest ping you'll accept (e.g. `50`).
-   - **Interval (s)**: How often to check, from every `0.25` seconds up.
-   - **Max failures**: How many bad checks in a row before switching away (e.g. `3`).
-   - **Margin (ms)**: How much faster another connection has to be before NetPulse moves to it when no connection is under the threshold (and, in VPN mode, always).
-   - **Connections**: Your connections in order of preference. The first row is the **primary**; the rest are backups, tried in order. Use **▲ ▼** to reorder, **✕** to remove, **+ Add connection** for up to four, and type a name of your own next to each one (otherwise the Windows adapter name is shown). Only real Ethernet and Wi-Fi hardware is listed, with connected adapters first.
-   - **Also show**: Tick any adapter type to offer it as well, for setups like a VPN or virtual switch as one of the links. Each option shows how many adapters of that type were found.
-     - **Virtual machine**: Hyper-V/WSL `vEthernet`, VMware, VirtualBox, Parallels, Docker. With a Hyper-V external switch, your connection's IP lives on the `vEthernet` adapter, not the physical one, so tick this.
-     - **VPN**: WireGuard/Wintun, OpenVPN/TAP, Tailscale, ZeroTier and other VPN clients.
-     - **Bluetooth**: Bluetooth network (PAN) connections.
-     - **Wi-Fi Direct**: Windows' virtual Wi-Fi Direct / hotspot adapters.
-     - **Other**: Anything NetPulse can't place, such as tunnels, mobile broadband or unrecognised adapters.
-
-   - Settings live in the collapsible **Settings** section and are locked while monitoring. Less-used settings are under **Options** (see below).
+   - The **setup card** on the dashboard sums up what NetPulse watches, your connections in order, and when it switches. Click **Change** (or **Settings** at the top) to adjust anything. All settings live in one **Settings** window, described [below](#️-settings). On first run NetPulse picks your Ethernet adapter as the primary and Wi-Fi as the backup.
 
 3. **Start Monitoring**:
 
    - Click **Start monitoring**. Every check tests all your connections at once, each from its own address. NetPulse:
      - Stays on the active connection while it's under the threshold.
-     - Moves away after **Max failures** bad checks in a row (straight away if its adapter goes down), to the highest-ranked connection that's under the threshold, or failing that the fastest one that's clearly better. If none is, it stays and lets you know all connections are struggling.
+     - Moves away after the set number of bad checks in a row (straight away if its adapter goes down), to the highest-ranked connection that's under the threshold, or failing that the fastest one that's clearly better. If none is, it stays and lets you know all connections are struggling.
      - Moves back to a higher-ranked connection once it has been good for a few checks in a row (3 by default).
 
 4. **Switch Manually**:
@@ -74,18 +63,31 @@
 
 7. **Mini Mode & Tray**:
 
-   - Click **⤡ Mini** (or press **Ctrl+Alt+M**) for the always-on-top strip. Drag it anywhere, and click **⤢** to return to the dashboard. It never takes focus, so clicking it doesn't pull you out of your game.
-   - Minimize to hide NetPulse in the system tray. Double-click the tray icon to bring it back, or right-click it for the dashboard, mini mode, stats, start/stop, **Switch to**, click-through and exit.
+   - Click **Mini** (or press **Ctrl+Alt+M**) for the always-on-top strip. Drag it anywhere, and click **⤢** to return to the dashboard. It never takes focus, so clicking it doesn't pull you out of your game.
+   - Minimize to hide NetPulse in the system tray. Double-click the tray icon to bring it back, or right-click it for the dashboard, mini mode, stats, settings, start/stop, **Switch to**, click-through and exit.
    - Closing the window exits NetPulse and restores automatic adapter priority.
 
-### ⚙️ Options
+### ⚙️ Settings
 
-- **Checks**: Pings per check (1–5, NetPulse uses the median), test with ICMP ping or TCP connect (and the TCP port), how many good checks it takes to switch back, and the switch-back margin. These apply the next time monitoring starts.
-- **Log**: Log every check instead of just changes, and save the log to a file each day in `%AppData%\NetPulse\logs` (kept for two weeks).
-- **Startup**: Start NetPulse when you sign in to Windows (opening in the tray, the mini strip or the dashboard), and start monitoring as soon as it opens.
-- **Games**: Monitor while one of your games is running. List each game's program name (**Add a running app ▾** lists the ones open right now). Monitoring starts when one launches and stops when it closes, unless you started it yourself; if you stop it while the game runs, it stays off until the game closes.
-- **Mini strip**: Opacity, show every connection's ping, lock its position, and click-through (clicks go to the game underneath; turn it off from the tray menu or with **Ctrl+Alt+T**).
-- **Keyboard shortcuts**:
+Everything is in one window, with a page per topic. While monitoring, changes on the first three pages apply once monitoring restarts: **Save & restart monitoring** does that straight away. The other pages apply as soon as you save.
+
+- **Mode & server**: Choose what NetPulse does:
+  - **Game server**: Use your primary connection, and switch to a backup when the ping to your game server gets too high. Enter the server to ping, such as `ping-naw.ds.on.epicgames.com`, or pick one from **Presets ▾** (Epic Games' regional ping servers and public DNS, and you can save your own). You can list several servers separated by commas; each check uses their median.
+  - **VPN**: Keep your VPN on whichever connection is faster (see [Using NetPulse with a VPN](#-using-netpulse-with-a-vpn-eg-protonvpn)). Enter the test address excluded from your VPN.
+- **Connections**: Your connections in order of preference. The first row is the **primary**; the rest are backups, tried in order. Use **▲ ▼** to reorder, **✕** to remove, **+ Add a backup connection** for up to four, and type a name of your own next to each one (otherwise the Windows adapter name is shown). Only real Ethernet and Wi-Fi hardware is listed, with connected adapters first. Under **Show more adapter types**, turn on any other kind to list it too; each shows how many adapters of that type this PC has:
+  - **Virtual machine**: Hyper-V/WSL `vEthernet`, VMware, VirtualBox, Parallels, Docker. With a Hyper-V external switch, your connection's IP lives on the `vEthernet` adapter, not the physical one, so turn this on.
+  - **VPN**: WireGuard/Wintun, OpenVPN/TAP, Tailscale, ZeroTier and other VPN clients.
+  - **Bluetooth**: Bluetooth network (PAN) connections.
+  - **Wi-Fi Direct**: Windows' virtual Wi-Fi Direct / hotspot adapters.
+  - **Other**: Anything NetPulse can't place, such as tunnels, mobile broadband or unrecognised adapters.
+- **Switching**:
+  - **Ping threshold (ms)**: The highest ping you'll accept (e.g. `50`).
+  - **Bad checks before switching**: How many bad checks in a row before switching away (e.g. `3`). In VPN mode this is **Faster checks before moving the VPN**.
+  - **Margin (ms)**: How much faster another connection has to be before NetPulse moves to it when no connection is under the threshold (and, in VPN mode, always).
+  - **Good checks before switching back** and **Switch-back margin (ms)**: How long, and how far under the threshold, a higher-ranked connection has to be good before it takes back over.
+  - **Check every (seconds)**: From every `0.25` seconds up. **Pings per check** (1–5, NetPulse uses the median), and **Test with** ICMP ping or TCP connect (with its port).
+- **Startup & games**: Start NetPulse when you sign in to Windows (opening in the tray, the mini strip or the dashboard), and start monitoring as soon as it opens. **Monitor while a game is running**: list each game's program name (**Add a running app ▾** lists the ones open right now). Monitoring starts when one launches and stops when it closes, unless you started it yourself; if you stop it while the game runs, it stays off until the game closes.
+- **Mini strip & keys**: Opacity, show every connection's ping, lock its position, and click-through (clicks go to the game underneath; turn it off from the tray menu or with **Ctrl+Alt+T**). Keyboard shortcuts can be turned off here:
 
   | Shortcut | Does |
   | --- | --- |
@@ -94,6 +96,8 @@
   | Ctrl+Alt+N | Switch to the next connection |
   | Ctrl+Alt+A | Resume automatic switching |
   | Ctrl+Alt+T | Mini strip click-through on/off |
+
+- **Log**: Log every check instead of just changes, and save the log to a file each day in `%AppData%\NetPulse\logs` (kept for two weeks).
 
 > **A note on switching mid-game:** Windows keeps a connection that's already open on the address it started from. Changing the priority moves new connections straight away, but a game's existing session may stay on the old link until it reconnects.
 
@@ -106,7 +110,7 @@ If all your traffic goes through a VPN, **VPN mode** keeps the VPN on whichever 
 **How it works**
 
 - A VPN's firewall blocks everything outside the tunnel, even pings from apps you exclude from it. But it lets traffic to an **IP address you exclude** through, for any app and over any connection. So every check, NetPulse pings that **Test address** (default `1.1.1.1`) from each of your connections, outside the VPN.
-- When another connection has been faster by at least **Margin (ms)** for **Checks to switch** checks in a row (a connection that stops replying counts as slower), NetPulse moves the VPN over.
+- When another connection has been faster by at least **Margin (ms)** for **Faster checks before moving the VPN** checks in a row (a connection that stops replying counts as slower), NetPulse moves the VPN over.
 - If the VPN moves by itself (say it reconnects after a drop), NetPulse notices within about 10 seconds and follows it.
 
 **Moving the VPN**
@@ -118,8 +122,8 @@ If all your traffic goes through a VPN, **VPN mode** keeps the VPN on whichever 
 
 1. **Exclude the test address from the VPN.** In ProtonVPN, open **Settings → Split tunneling**, use **Standard** mode, and under **IP addresses** add `1.1.1.1` (or whatever you set as **Test address**). Only traffic to that one address skips the VPN, and NetPulse's pings are the only thing that normally goes there. Excluding the NetPulse app isn't needed.
 2. **Use a TCP protocol** in the VPN: in ProtonVPN, **WireGuard (TCP)**.
-3. In NetPulse, pick the **real** connections under **Connections** (e.g. your Wi-Fi adapter and the USB tether), not the VPN tunnel adapter, and tick **VPN mode**.
-4. Set **Margin (ms)** and **Checks to switch** to taste. Each switch makes the VPN reconnect for a few seconds, so a margin stops back-and-forth switching when connections are similar.
+3. In NetPulse's **Settings**, choose **VPN** under **Mode & server**, and on **Connections** pick the **real** connections (e.g. your Wi-Fi adapter and the USB tether), not the VPN tunnel adapter.
+4. On **Switching**, set **Margin (ms)** and **Faster checks before moving the VPN** to taste. Each switch makes the VPN reconnect for a few seconds, so a margin stops back-and-forth switching when connections are similar.
 
 The numbers NetPulse shows in VPN mode are each connection's own ping to the test address, which shows how good each connection is right now.
 
@@ -203,11 +207,15 @@ To distribute NetPulse as a single executable that runs without installing .NET:
 
 - **Window Too Tall or Cramped**
 
-  - Collapse the **Settings** section, or resize the window; the log takes up the leftover space and the dashboard scrolls if needed.
+  - Resize the window; the log takes up the leftover space and the dashboard scrolls if needed.
 
 - **A Keyboard Shortcut Doesn't Work**
 
-  - Another app already uses it; the log says which. Turn shortcuts off under **Options** if they clash with a game.
+  - Another app already uses it; the log says which. Turn shortcuts off under **Settings → Mini strip & keys** if they clash with a game.
+
+- **Build Says It Can't Make the Icon**
+
+  - The app icon and logo mark are made from `Logo.png` during the build by `NetPulse/Branding/MakeBrandAssets.ps1`, using Windows PowerShell. Make sure `Logo.png` is at the repository root. To rebrand, replace `Logo.png`; the next build picks it up.
 
 - **Reset Saved Settings**
 
@@ -216,7 +224,7 @@ To distribute NetPulse as a single executable that runs without installing .NET:
 - **Ping Issues**:
 
   - Ensure the server is reachable (e.g. `ping 8.8.8.8` in Command Prompt).
-  - Some servers ignore pings: switch **Options → Test with** to **TCP connect** and pick a port the server answers on (e.g. `443`).
+  - Some servers ignore pings: switch **Settings → Switching → Test with** to **TCP connect** and pick a port the server answers on (e.g. `443`).
 
 ---
 

@@ -1,9 +1,42 @@
+using System.Net.NetworkInformation;
+
 namespace NetPulse
 {
     // An adapter that can be picked for a connection.
     internal sealed record AdapterChoice(string Name, string Display, AdapterCategory? Category)
     {
         public override string ToString() => Display;
+    }
+
+    internal static class AdapterCatalog
+    {
+        // The adapters to offer: real Ethernet / Wi-Fi hardware (see AdapterFilter), then each
+        // extra type in `shownTypes`; connected ones first, then alphabetical. Also returns how many
+        // adapters there are of each type, so the "show" options can say which ones matter here.
+        public static (List<AdapterChoice> Choices, Dictionary<AdapterCategory, int> Counts) Load(IReadOnlySet<AdapterCategory> shownTypes)
+        {
+            // Loopback can never reach a server.
+            var adapters = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(ni => ni.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .OrderByDescending(ni => ni.OperationalStatus == OperationalStatus.Up)
+                .ThenBy(ni => ni.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(ni => (Adapter: ni, Category: AdapterFilter.Classify(ni)))
+                .ToList();
+
+            static bool IsHardware(AdapterCategory category) => category is AdapterCategory.Ethernet or AdapterCategory.WiFi;
+
+            var choices = new List<AdapterChoice>();
+            foreach (var (ni, category) in adapters.Where(a => IsHardware(a.Category)).Concat(adapters.Where(a => shownTypes.Contains(a.Category))))
+            {
+                // Extra adapters get their driver description, which is what tells similar names apart.
+                string display = IsHardware(category)
+                    ? $"{ni.Name} ({ni.OperationalStatus})"
+                    : $"{ni.Name} ({ni.OperationalStatus}) · {ni.Description}";
+                choices.Add(new AdapterChoice(ni.Name, display, category));
+            }
+            var counts = adapters.GroupBy(a => a.Category).ToDictionary(g => g.Key, g => g.Count());
+            return (choices, counts);
+        }
     }
 
     // The ranked list of connections: one row each with its rank, adapter, an optional name of
@@ -24,7 +57,7 @@ namespace NetPulse
         }
 
         private readonly List<Row> rows = new();
-        private readonly Button addButton;
+        private readonly RoundButton addButton;
         private readonly ToolTip toolTip = new();
         private List<AdapterChoice> choices = new();
         private bool editable = true;
@@ -45,12 +78,11 @@ namespace NetPulse
             ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             Margin = new Padding(0, 2, 0, 4);
 
-            addButton = new Button
+            addButton = new RoundButton
             {
-                Text = "+  Add connection",
+                Text = "+  Add a backup connection",
                 AutoSize = true,
-                Margin = new Padding(0, 4, 0, 0),
-                Padding = new Padding(6, 0, 6, 0)
+                Margin = new Padding(0, 6, 0, 0)
             };
             addButton.Click += (_, _) =>
             {
@@ -58,7 +90,6 @@ namespace NetPulse
                 Rebuild();
                 OnLinksChanged();
             };
-            Theme.Apply(addButton);
         }
 
         // The adapters on offer. Rows keep their selection; an adapter that has gone (unplugged,
@@ -189,6 +220,8 @@ namespace NetPulse
             };
             Theme.Apply(button);
             button.FlatAppearance.BorderSize = 0;
+            // Takes on whatever it sits on (the settings card), like the other controls in the row.
+            button.BackColor = Color.Transparent;
             toolTip.SetToolTip(button, tip);
             return button;
         }
@@ -219,6 +252,7 @@ namespace NetPulse
                 RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 row.Rank.Text = i == 0 ? "Primary" : rows.Count > 2 ? $"Backup {i}" : "Backup";
                 row.Rank.ForeColor = Theme.LinkColor(i);
+                row.Rank.Font = Theme.Bold;
                 Controls.Add(row.Rank, 0, i);
                 Controls.Add(row.Adapter, 1, i);
                 Controls.Add(row.Name, 2, i);

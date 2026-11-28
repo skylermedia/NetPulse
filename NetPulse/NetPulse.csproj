@@ -6,5 +6,19 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The icon and logo mark are made from ..\Logo.png at build time (see Branding\MakeBrandAssets.ps1). -->
+    <BrandLogo>$(MSBuildProjectDirectory)\..\Logo.png</BrandLogo>
+    <BrandDir>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)brand\</BrandDir>
+    <ApplicationIcon>$(BrandDir)NetPulse.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(BrandDir)Mark.png" LogicalName="NetPulse.Mark.png" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="MakeBrandAssets" BeforeTargets="BeforeBuild"
+          Inputs="$(BrandLogo);$(MSBuildProjectDirectory)\Branding\MakeBrandAssets.ps1"
+          Outputs="$(BrandDir)NetPulse.ico;$(BrandDir)Mark.png">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Branding\MakeBrandAssets.ps1&quot; -Logo &quot;$(BrandLogo)&quot; -OutDir &quot;$(BrandDir.TrimEnd('\'))&quot;" />
+  </Target>
 </Project>

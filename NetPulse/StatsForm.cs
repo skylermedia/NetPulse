@@ -29,8 +29,9 @@ namespace NetPulse
             this.stats = stats;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "NetPulse · Session stats";
-            ClientSize = new Size(700, 480);
+            Text = "NetPulse Session stats";
+            Brand.ApplyTo(this);
+            ClientSize = new Size(720, 500);
             MinimumSize = new Size(520, 360);
             StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false;
@@ -43,7 +44,7 @@ namespace NetPulse
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
                 RowCount = 5,
-                Padding = new Padding(14, 12, 14, 12)
+                Padding = new Padding(16, 14, 16, 14)
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -104,15 +105,17 @@ namespace NetPulse
 
             Theme.Apply(this);
             headerLabel.ForeColor = Theme.Text;
+            headerLabel.Font = Theme.Bold;
             switchesLabel.ForeColor = Theme.Text;
 
+            ActiveControl = linksList;
             refreshTimer.Tick += (_, _) => RefreshStats();
             RefreshStats();
         }
 
-        private static Button MakeButton(string text, EventHandler onClick)
+        private static RoundButton MakeButton(string text, EventHandler onClick)
         {
-            var button = new Button { Text = text, AutoSize = true, Margin = new Padding(0, 0, 8, 0), Padding = new Padding(6, 2, 6, 2) };
+            var button = new RoundButton { Text = text, AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
             button.Click += onClick;
             return button;
         }

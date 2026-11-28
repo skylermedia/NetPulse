@@ -22,13 +22,13 @@ namespace NetPulse
             };
             var label = new Label { Text = prompt, AutoSize = true, Location = new Point(14, 14) };
             var textBox = new TextBox { Text = initial, Location = new Point(14, 38), Width = 332 };
-            var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(190, 78), Size = new Size(75, 28) };
-            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(271, 78), Size = new Size(75, 28) };
+            var ok = new RoundButton { Text = "OK", Kind = ButtonKind.Primary, DialogResult = DialogResult.OK, Location = new Point(186, 76), Size = new Size(78, 32) };
+            var cancel = new RoundButton { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(270, 76), Size = new Size(78, 32) };
             form.Controls.AddRange(new Control[] { label, textBox, ok, cancel });
             form.AcceptButton = ok;
             form.CancelButton = cancel;
             Theme.Apply(form);
-            Theme.StyleAccentButton(ok, Theme.Accent);
+            label.ForeColor = Theme.Text;
             form.HandleCreated += (_, _) => Theme.UseDarkTitleBar(form.Handle);
 
             return form.ShowDialog(owner) == DialogResult.OK && textBox.Text.Trim() is { Length: > 0 } text ? text : null;

@@ -93,9 +93,10 @@ namespace NetPulse
                 var size = TextRenderer.MeasureText(g, badge, Theme.SmallBold);
                 var badgeRect = new RectangleF(Width - pad - size.Width - 10 * scale, pad, size.Width + 10 * scale, size.Height + 2 * scale);
                 using var badgePath = Theme.RoundedRect(badgeRect, badgeRect.Height / 2);
-                using var badgeFill = new SolidBrush(state.Held ? Theme.Secondary : Theme.Accent);
+                Color badgeColor = state.Held ? Theme.Secondary : Theme.Accent;
+                using var badgeFill = new SolidBrush(badgeColor);
                 g.FillPath(badgeFill, badgePath);
-                TextRenderer.DrawText(g, badge, Theme.SmallBold, Rectangle.Round(badgeRect), Color.White,
+                TextRenderer.DrawText(g, badge, Theme.SmallBold, Rectangle.Round(badgeRect), Theme.TextOn(badgeColor),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 badgeLeft = (int)badgeRect.Left - (int)(6 * scale);
             }

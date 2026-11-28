@@ -32,7 +32,6 @@ namespace NetPulse
         public bool ShowBluetoothAdapters { get; init; }
         public bool ShowWifiDirectAdapters { get; init; }
         public bool ShowOtherAdapters { get; init; }
-        public bool SettingsExpanded { get; init; } = true;
 
         // VPN mode: each link pings TestAddress outside the VPN, and NetPulse keeps the tunnel on
         // whichever link is faster by SwitchMarginMs for MaxFailures checks in a row. The address
@@ -91,6 +90,18 @@ namespace NetPulse
         }
 
         public ServerPreset[] Presets() => ServerPresets ?? DefaultPresets;
+
+        // The extra adapter types that are listed alongside real Ethernet / Wi-Fi hardware.
+        public HashSet<AdapterCategory> ShownAdapterTypes()
+        {
+            var shown = new HashSet<AdapterCategory>();
+            if (ShowVirtualMachineAdapters) shown.Add(AdapterCategory.VirtualMachine);
+            if (ShowVpnAdapters) shown.Add(AdapterCategory.Vpn);
+            if (ShowBluetoothAdapters) shown.Add(AdapterCategory.Bluetooth);
+            if (ShowWifiDirectAdapters) shown.Add(AdapterCategory.WifiDirect);
+            if (ShowOtherAdapters) shown.Add(AdapterCategory.Other);
+            return shown;
+        }
 
         // Epic Games' regional ping servers (the ones Fortnite's matchmaking measures), plus public DNS.
         public static readonly ServerPreset[] DefaultPresets =

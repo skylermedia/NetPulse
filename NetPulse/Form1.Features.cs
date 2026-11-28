@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace NetPulse
 {
-    // The extras around monitoring: keyboard shortcuts, starting and stopping with games, server
-    // presets, the options and stats windows, and the mini strip's click-through.
+    // The extras around monitoring: keyboard shortcuts, starting and stopping with games, the
+    // settings and stats windows, and the mini strip's click-through.
     public partial class Form1
     {
         // ---------------------------------------------------------------- App options
@@ -24,19 +24,64 @@ namespace NetPulse
             }
         }
 
-        private void OptionsButton_Click(object? sender, EventArgs e)
+        private bool settingsOpen;
+
+        private void SettingsButton_Click(object? sender, EventArgs e) => OpenSettings();
+
+        // The one place every setting is changed. Startup, games, the mini strip, shortcuts and the
+        // log apply straight away; the rest is read when monitoring starts, so while it runs those
+        // changes wait for a restart (which "Save & restart" does).
+        private void OpenSettings(SettingsPage page = SettingsPage.Mode)
         {
-            using var form = new OptionsForm(settings, monitorTask != null);
-            if (form.ShowDialog(this) == DialogResult.OK)
+            if (settingsOpen || IsDisposed)
             {
+                return;
+            }
+            settingsOpen = true;
+            try
+            {
+                if (!Visible && !inMiniMode)
+                {
+                    ShowDashboard();
+                }
+                bool monitoringNow = monitorTask != null;
+                using var form = new SettingsForm(settings, monitoringNow, page);
+                if (form.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
                 bool wasVerbose = settings.VerboseLog;
-                settings = form.Result;
+                // Keep what changed elsewhere while the window was open.
+                settings = form.Result with
+                {
+                    AdaptersToRestore = settings.AdaptersToRestore,
+                    MiniX = settings.MiniX,
+                    MiniY = settings.MiniY
+                };
                 ApplyAppOptions();
                 SaveSettings();
                 if (wasVerbose != settings.VerboseLog)
                 {
                     Log(settings.VerboseLog ? "Logging every check." : "Logging changes only, plus a summary each minute.");
                 }
+
+                if (monitorTask == null)
+                {
+                    ResetDashboard();
+                    Log("Settings saved.");
+                }
+                else if (form.RestartRequested)
+                {
+                    StopMonitoring(restart: true);
+                }
+                else
+                {
+                    Log("Settings saved. Mode, connections and switching changes apply the next time monitoring starts.");
+                }
+            }
+            finally
+            {
+                settingsOpen = false;
             }
         }
 
@@ -64,71 +109,6 @@ namespace NetPulse
             Log(settings.MiniClickThrough
                 ? "Mini strip click-through on: clicks go to whatever is underneath it. Ctrl+Alt+T or the tray menu turns it off."
                 : "Mini strip click-through off.");
-        }
-
-        // ---------------------------------------------------------------- Server presets
-
-        private void PresetsButton_Click(object? sender, EventArgs e)
-        {
-            foreach (var old in presetsMenu.Items.Cast<ToolStripItem>().ToList())
-            {
-                old.Dispose();
-            }
-            presetsMenu.Items.Clear();
-
-            var presets = settings.Presets();
-            string current = serverTextBox.Text.Trim();
-            foreach (var preset in presets)
-            {
-                var item = new ToolStripMenuItem($"{preset.Name}   ·   {preset.Address}", null, (_, _) =>
-                {
-                    serverTextBox.Text = preset.Address;
-                    ResetDashboard();
-                })
-                {
-                    ForeColor = Theme.Text,
-                    Font = preset.Address.Equals(current, StringComparison.OrdinalIgnoreCase) ? Theme.Bold : Theme.Body
-                };
-                presetsMenu.Items.Add(item);
-            }
-
-            presetsMenu.Items.Add(new ToolStripSeparator());
-            presetsMenu.Items.Add(new ToolStripMenuItem("Save the current server as a preset…", null, (_, _) => AddPreset())
-            {
-                ForeColor = Theme.Text,
-                Enabled = current.Length > 0
-            });
-            var removeItem = new ToolStripMenuItem("Remove a preset") { ForeColor = Theme.Text, Enabled = presets.Length > 0 };
-            foreach (var preset in presets)
-            {
-                removeItem.DropDownItems.Add(new ToolStripMenuItem(preset.Name, null, (_, _) =>
-                    SetPresets(settings.Presets().Where(p => p != preset).ToArray())) { ForeColor = Theme.Text });
-            }
-            Theme.StyleMenu(removeItem.DropDown);
-            presetsMenu.Items.Add(removeItem);
-            presetsMenu.Items.Add(new ToolStripMenuItem("Restore the default presets", null, (_, _) => SetPresets(null))
-            {
-                ForeColor = Theme.Text,
-                Enabled = settings.ServerPresets != null
-            });
-
-            presetsMenu.Show(presetsButton, new Point(0, presetsButton.Height));
-        }
-
-        private void AddPreset()
-        {
-            string server = serverTextBox.Text.Trim();
-            if (InputDialog.Ask(this, "Save preset", $"A name for {server}:") is { } name)
-            {
-                SetPresets(settings.Presets().Where(p => !p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                    .Append(new ServerPreset(name, server)).ToArray());
-            }
-        }
-
-        private void SetPresets(ServerPreset[]? presets)
-        {
-            settings = settings with { ServerPresets = presets };
-            SaveSettings();
         }
 
         // ---------------------------------------------------------------- Games
